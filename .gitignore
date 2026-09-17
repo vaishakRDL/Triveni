@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Uploads (runtime-generated content)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Compiled binaries
+*.exe
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.claude/
+.idea/
+*.swp
+
+# PM2
+.pm2/
