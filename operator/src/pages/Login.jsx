@@ -20,13 +20,13 @@ import ThemeToggleButton from '../components/ThemeToggleButton';
 // Same transparent-background logo cut as the main app's login (frontend/public) - copied over
 // rather than shared, matching this app's existing "kept in sync manually" convention for
 // anything that can't be a real shared package (see theme.js's own comment).
-const LOGO_SRC = '/operator/triveni-steel-logo-transparent.png';
+const LOGO_SRC = '/Operator/triveni-steel-logo-transparent.png';
 
 // Free-to-use (Unsplash License, no attribution required) - a macro shot of heavy industrial
 // machinery bolts at a smelting works in Odda, Norway. Chosen for having no readable brand names/
 // logos/text anywhere in frame (checked visually, not just by description) and already being a
 // genuine monochrome photograph rather than a colour shot forced into grayscale.
-const LOGIN_BG_SRC = '/operator/login-bg.jpg';
+const LOGIN_BG_SRC = '/Operator/login-bg.jpg';
 
 const fadeInUpSx = {
   animation: 'fadeInUp 0.5s ease-out both',

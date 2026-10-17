@@ -57,6 +57,19 @@ async function findById(id, connection = pool) {
   return rows[0] || null;
 }
 
+/** Most recent inspection for a machine (or overall, if machineId is null) - used only to source
+ * realistic sample data for the report-template builder's live preview, never for anything that
+ * affects real records. */
+async function findLatestForPreview(machineId) {
+  const [rows] = await pool.query(
+    machineId
+      ? `${BASE_SELECT} WHERE qi.machine_id = :machineId ORDER BY qi.id DESC LIMIT 1`
+      : `${BASE_SELECT} ORDER BY qi.id DESC LIMIT 1`,
+    machineId ? { machineId } : {}
+  );
+  return rows[0] || null;
+}
+
 /** Traceability list - full history across every inspection, filterable. Mirrors
  * machine.repository.js's findAll pagination shape. */
 async function findAll({ status, machineId, itemCode, customerName, inspectorId, dateFrom, dateTo, page = 1, pageSize = 25 } = {}) {
@@ -300,6 +313,7 @@ module.exports = {
   findMachinePlanningRow,
   findByMachinePlanningId,
   findById,
+  findLatestForPreview,
   findAll,
   create,
   findParameterResults,

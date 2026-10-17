@@ -22,6 +22,7 @@ async function create(data, req) {
   const shift = await shiftRepository.create({
     shiftCode: data.shiftCode,
     shiftName: data.shiftName,
+    description: data.description || null,
     startTime: data.startTime,
     endTime: data.endTime,
     breakDurationMinutes: data.breakDurationMinutes || 0,
@@ -37,6 +38,7 @@ async function update(id, data, req) {
   const derived = computeShiftDerivedFields(data);
   const updated = await shiftRepository.update(id, {
     shiftName: data.shiftName,
+    description: data.description || null,
     startTime: data.startTime,
     endTime: data.endTime,
     breakDurationMinutes: data.breakDurationMinutes || 0,

@@ -15,8 +15,9 @@ async function bulkInsert(rows, connection) {
   if (!rows.length) return;
   // machineId is always populated here - the Excel template names the machine per row, so every
   // detail row is created already assigned rather than waiting for a later manual assignment.
-  // scheduleDate/shiftId are likewise the same for every row in a batch - they come from the
-  // Date + Shift picked once on the upload screen, not from the Excel file itself.
+  // scheduleDate/shiftId are resolved per row by the caller (poExcelImport.service.js) - the
+  // "Process Plan Machine Wise" template carries its own date/shift-section per row, unlike the
+  // old flat template where these were the same for every row in a batch.
   const values = rows.map((r) => [
     r.orderId,
     r.customerName,
@@ -27,14 +28,16 @@ async function bulkInsert(rows, connection) {
     r.lotNo,
     r.quantity,
     r.scheduleDate,
+    r.doDate ?? null,
     r.shiftId,
     r.machineId,
     r.operatorName,
+    r.remarks ?? null,
     r.sourceOrderNo ?? null,
   ]);
   await connection.query(
     `INSERT INTO machine_planning
-       (order_id, customer_name, priority, item_code, division, size, lot_no, quantity, schedule_date, shift_id, machine_id, operator_name, source_order_no)
+       (order_id, customer_name, priority, item_code, division, size, lot_no, quantity, schedule_date, do_date, shift_id, machine_id, operator_name, remarks, source_order_no)
      VALUES ?`,
     [values]
   );
@@ -150,6 +153,18 @@ async function hasActiveProduction(machineId, connection = pool) {
   return rows.length > 0;
 }
 
+/** The row actually running on this machine right now, or null - at most one can be RUNNING per
+ * machine at a time, so this is unambiguous. Used by downtimeLog.service.js#start to stop
+ * whatever's running before a downtime timer starts, so Production and Downtime never both tick
+ * on the same machine at once. */
+async function findRunningByMachine(machineId, connection = pool) {
+  const [rows] = await connection.query(
+    `SELECT * FROM machine_planning WHERE machine_id = :machineId AND production_status = 'RUNNING' LIMIT 1`,
+    { machineId }
+  );
+  return rows[0] || null;
+}
+
 async function startProduction(id, connection) {
   await connection.query(
     `UPDATE machine_planning SET production_status = 'RUNNING', production_start_at = NOW() WHERE id = :id`,
@@ -211,7 +226,7 @@ async function unassign(id, connection = pool) {
   await connection.query(`UPDATE machine_planning SET schedule_date = NULL, shift_id = NULL WHERE id = :id`, { id });
 }
 
-/** Identifies the "active production record" for an MQTT message's Device_ID + Slave_ID (joined
+/** Identifies the "active production record" for an MQTT message's ID + SL_ID (device_id + slave_id, joined
  * through machines.device_id/slave_id) - at most one row can be RUNNING per machine at a time, so
  * this is unambiguous. Returns null if that machine has nothing currently running (the message is
  * ignored in that case, per the MQTT spec). */
@@ -226,7 +241,7 @@ async function findActiveByDeviceSlave({ deviceId, slaveId }, connection = pool)
   return rows[0] || null;
 }
 
-/** Applies one MQTT produced-qty reading atomically. prod_qty is a cumulative total (each message
+/** Applies one MQTT produced-qty reading atomically. value (prodQty) is a cumulative total (each message
  * reports the running total for the current job, not a delta), so the WHERE guard
  * ":prodQty >= produced_qty" is what makes this idempotent: replaying the same reading, or a
  * stale/out-of-order one that arrives after a newer reading, is a no-op (0 rows affected) rather
@@ -292,6 +307,7 @@ module.exports = {
   findByMachine,
   findByMachineActualWindow,
   hasActiveProduction,
+  findRunningByMachine,
   lockRows,
   lockRowAndMachineRunning,
   startProduction,

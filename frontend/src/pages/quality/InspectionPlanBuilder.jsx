@@ -227,7 +227,7 @@ export default function InspectionPlanBuilder() {
     } else {
       await createPlan.mutateAsync(payload);
     }
-    navigate('/configuration?tab=inspection-plans');
+    navigate('/master?tab=inspection-plans');
   };
 
   const valid =
@@ -243,7 +243,7 @@ export default function InspectionPlanBuilder() {
         title={isEdit ? 'Edit Inspection Plan' : 'New Inspection Plan'}
         subtitle="Header details, then the parameters inspectors will measure"
         actions={
-          <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/configuration?tab=inspection-plans')}>
+          <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/master?tab=inspection-plans')}>
             Back
           </Button>
         }
@@ -353,7 +353,7 @@ export default function InspectionPlanBuilder() {
             <Button variant="contained" size="large" disabled={!valid || mutation.isPending} onClick={submit}>
               {mutation.isPending ? 'Saving...' : 'Save Plan'}
             </Button>
-            <Button size="large" onClick={() => navigate('/configuration?tab=inspection-plans')}>
+            <Button size="large" onClick={() => navigate('/master?tab=inspection-plans')}>
               Cancel
             </Button>
           </Stack>

@@ -2,6 +2,8 @@ const downtimeLogRepository = require('../repositories/downtimeLog.repository');
 const downtimeReasonRepository = require('../repositories/downtimeReason.repository');
 const machineRepository = require('../repositories/machine.repository');
 const shiftRepository = require('../repositories/shift.repository');
+const poDetailRepository = require('../repositories/poDetail.repository');
+const poAssignmentService = require('./poAssignment.service');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
 
@@ -37,6 +39,15 @@ async function start({ machineId, reasonId }, req) {
 
   const active = await downtimeLogRepository.findActiveByMachine(machineId);
   if (active) throw ApiError.conflict('This machine already has an active downtime - end it before starting another.');
+
+  // Only one timer should ever run on a machine at once - starting Downtime always stops whatever
+  // order is currently RUNNING on it first (same effect as the operator pressing Stop themselves,
+  // including its own audit entry and websocket push), so Production and Downtime can never both
+  // be ticking on the same machine at the same time. Ending the downtime later does NOT resume
+  // production automatically - same as a manual Stop, the operator presses Resume themselves once
+  // the machine is actually back up.
+  const runningRow = await poDetailRepository.findRunningByMachine(machineId);
+  if (runningRow) await poAssignmentService.stopProduction(runningRow.id, req);
 
   const log = await downtimeLogRepository.create({
     machineId,

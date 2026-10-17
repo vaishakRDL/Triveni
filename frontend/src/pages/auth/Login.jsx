@@ -51,7 +51,7 @@ const APP_VERSION = 'v1.0.0';
 // (`magick triveni-steel-logo.png -fuzz 6% -transparent white ...`) so the logo can sit directly
 // on the dark hero panel without a white box behind it, while every actual logo pixel (the oval,
 // the wordmark, the "ESTD 1970" line) is untouched.
-const LOGO_SRC = '/triveni-steel-logo-transparent.png';
+const LOGO_SRC = '/Triveni/triveni-steel-logo-transparent.png';
 
 const TRUST_INDICATORS = ['Established 1970', 'ISO Certified', 'Trusted Steel Solutions'];
 

@@ -140,7 +140,7 @@ const MENU_ITEMS = [
   },
 ];
 
-// Maps the real machine.status enum to shop-floor-friendly labels/colors/icons. "Idle"/"Offline"
+// Maps the derived live-status enum to shop-floor-friendly labels/colors/icons. "Idle"/"Offline"
 // are just friendlier names for Available/Inactive - not new states, everything here is real data.
 const STATUS_META = {
   Running: { color: 'success', label: 'Running', icon: PlayCircleIcon },
@@ -316,7 +316,14 @@ export default function Home() {
   // admin dashboard's Runtime Analytics donut shows.
   const downLabel = formatDuration((runtime?.downtimeMinutes || 0) + (runtime?.setupMinutes || 0));
 
-  const statusMeta = STATUS_META[machine?.status] || { color: 'default', label: machine?.status || 'Unknown', icon: PowerSettingsNewIcon };
+  // The machine list's own `status` is the raw master column (last manually set via Machine
+  // Master, e.g. via setStatus) - it isn't reset to Available when a job actually stops, which is
+  // exactly how this drifted from the web dashboard's "Idle" for the same machine. `oee.machine
+  // .status` is already the same deriveLiveStatus() result the dashboard uses (machineInsights
+  // .service.js), fetched on this page anyway for the OEE panel - prefer it, falling back to the
+  // raw status only until that query has loaded.
+  const liveStatus = oee?.machine?.status || machine?.status;
+  const statusMeta = STATUS_META[liveStatus] || { color: 'default', label: liveStatus || 'Unknown', icon: PowerSettingsNewIcon };
   const StatusIcon = statusMeta.icon;
 
   const oeeMetrics = oee?.oee;
@@ -432,7 +439,7 @@ export default function Home() {
                   OEE Performance
                 </Typography>
               </Stack>
-              {machine && <StatusPill status={machine.status} />}
+              {machine && <StatusPill status={liveStatus} />}
             </Stack>
 
             {!machine ? (

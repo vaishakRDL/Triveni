@@ -8,7 +8,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { PERMISSIONS } from '../../constants';
 import DowntimeReasonMaster from '../downtime/DowntimeReasonMaster';
 import ChecklistTemplateList from '../checklist/ChecklistTemplateList';
-import InspectionPlanList from '../quality/InspectionPlanList';
 import DefectCatalogMaster from '../quality/DefectCatalogMaster';
 import WarehouseMaster from './WarehouseMaster';
 import ShiftMaster from './ShiftMaster';
@@ -16,15 +15,16 @@ import SystemSettings from './SystemSettings';
 
 // Each tab is its own already-built module screen, rendered as-is (including its own "New ..."
 // action button) - switching tabs never navigates away from /configuration, it just swaps which
-// one is mounted. Drilling into "New"/"Edit" from Checklist Templates/Inspection Plans still goes
-// to its own dedicated builder page (unchanged) since that's a separate, larger flow, not a tab.
+// one is mounted. Drilling into "New"/"Edit" from Checklist Templates still goes to its own
+// dedicated builder page (unchanged) since that's a separate, larger flow, not a tab.
 // Customers/Items moved out to their own sidebar entries (/customers, /items) - see AppRoutes.jsx
-// and navigation.jsx - rather than living here as tabs.
+// and navigation.jsx - rather than living here as tabs. Inspection Plans and Report Templates
+// moved to /master (MasterPage.jsx) - both are per-customer/per-item reference configuration,
+// the same category as Customers/Items/Machines there, not app-wide setup like the tabs below.
 const TABS = [
   { value: 'shifts', label: 'Shifts', permission: PERMISSIONS.SHIFT_VIEW, Component: ShiftMaster },
   { value: 'downtime', label: 'Downtime Reasons', permission: PERMISSIONS.DOWNTIME_VIEW, Component: DowntimeReasonMaster },
   { value: 'checklists', label: 'Checklist Templates', permission: PERMISSIONS.CHECKLIST_VIEW, Component: ChecklistTemplateList },
-  { value: 'inspection-plans', label: 'Inspection Plans', permission: PERMISSIONS.QUALITY_VIEW, Component: InspectionPlanList },
   { value: 'defect-catalog', label: 'Defect Catalog', permission: PERMISSIONS.QUALITY_VIEW, Component: DefectCatalogMaster },
   { value: 'warehouses', label: 'Warehouses', permission: PERMISSIONS.INVENTORY_VIEW, Component: WarehouseMaster },
   { value: 'system', label: 'System', permission: PERMISSIONS.SYSTEM_SETTINGS_VIEW, Component: SystemSettings },

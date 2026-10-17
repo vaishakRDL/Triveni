@@ -7,10 +7,20 @@ const { mqttProductionMessageSchema } = require('../validators/mqttMessage.valid
 
 /**
  * Handles one raw MQTT message off the production topic - JSON.parse -> validate -> locate the
- * machine's active (RUNNING) production record by Device_ID+Slave_ID -> apply the reading.
+ * machine's active (RUNNING) production record by ID+SL_ID (device_id+slave_id) -> apply the
+ * reading.
  * Deliberately never throws: every failure mode (bad JSON, missing fields, unknown device, no
  * active run, a stale/duplicate reading) is logged and swallowed so one bad message can never
  * take down the MQTT listener - see mqttClient.service.js, which calls this per message.
+ *
+ * Returns false only for the two genuine *format* problems (not valid JSON, or doesn't match
+ * mqttProductionMessageSchema) - raw_data rows in that shape (e.g. from the HTTP ingest endpoint
+ * accepting a different payload shape than this schema expects) are left unprocessed by
+ * jsonDataSource.service.js's poller rather than marked done, so a format mismatch stays visible
+ * instead of silently vanishing into "processed". Every other path - unknown device, no active
+ * run, a stale/duplicate reading, or a reading actually applied - returns true: the message *was*
+ * well-formed and genuinely examined, it just didn't need to change anything, and retrying it
+ * later would produce the identical no-op every time.
  */
 async function processMessage(rawMessage) {
   let parsed;
@@ -18,7 +28,7 @@ async function processMessage(rawMessage) {
     parsed = JSON.parse(rawMessage);
   } catch (err) {
     logger.warn('MQTT production message is not valid JSON', { error: err.message, rawMessage: truncate(rawMessage) });
-    return;
+    return false;
   }
 
   const result = mqttProductionMessageSchema.safeParse(parsed);
@@ -27,24 +37,24 @@ async function processMessage(rawMessage) {
       errors: result.error.flatten().fieldErrors,
       payload: parsed,
     });
-    return;
+    return false;
   }
 
-  const { Device_ID: deviceId, Slave_ID: slaveId, DATE: date, TIME: time, prod_qty: prodQty } = result.data;
+  const { ID: deviceId, SL_ID: slaveId, DATE: date, TIME: time, value: prodQty } = result.data;
   const logCtx = { deviceId, slaveId, date, time, prodQty };
 
   const activeRow = await poDetailRepository.findActiveByDeviceSlave({ deviceId, slaveId });
   if (!activeRow) {
     const machine = await machineRepository.findByDeviceSlave(deviceId, slaveId);
     if (!machine) {
-      logger.warn('MQTT production message references an unknown Device_ID/Slave_ID - ignored', logCtx);
+      logger.warn('MQTT production message references an unknown ID/SL_ID (device_id/slave_id) - ignored', logCtx);
     } else {
       logger.info('MQTT production message received but nothing is currently RUNNING on this machine - ignored', {
         ...logCtx,
         machineCode: machine.machine_code,
       });
     }
-    return;
+    return true;
   }
 
   const wasApplied = await poDetailRepository.applyMqttProducedQty({ id: activeRow.id, prodQty });
@@ -57,7 +67,7 @@ async function processMessage(rawMessage) {
       machinePlanningId: activeRow.id,
       currentProducedQty: activeRow.produced_qty,
     });
-    return;
+    return true;
   }
 
   const updated = await poDetailRepository.findById(activeRow.id);
@@ -92,6 +102,8 @@ async function processMessage(rawMessage) {
       productionEndAt: updated.production_end_at,
     });
   }
+
+  return true;
 }
 
 function truncate(str, max = 500) {

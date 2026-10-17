@@ -21,9 +21,9 @@ async function markProcessedBatch(ids) {
   await pool.query(`UPDATE raw_data SET is_processed = 1, processed_at = NOW() WHERE id IN (:ids)`, { ids });
 }
 
-/** Not called by anything in this app - JSON Data mode's producer side (whatever writes rows into
- * raw_data.json_data) already exists outside this codebase. Exists here only for tests/manual
- * seeding of the polling consumer. */
+/** Writes one unprocessed row - the HTTP ingest endpoint (rawData.service.js#ingest, for a
+ * gateway/device that can call this API instead of writing to raw_data directly) and manual
+ * tests/seeding of the polling consumer both go through this. */
 async function insert(jsonData) {
   const [result] = await pool.query(`INSERT INTO raw_data (json_data) VALUES (:jsonData)`, {
     jsonData: typeof jsonData === 'string' ? jsonData : JSON.stringify(jsonData),

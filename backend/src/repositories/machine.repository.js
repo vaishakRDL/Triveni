@@ -12,7 +12,7 @@ async function findByCode(machineCode, connection = pool) {
   return rows[0] || null;
 }
 
-/** Resolves an MQTT production message's Device_ID + Slave_ID back to a machine - used only for
+/** Resolves an MQTT production message's ID + SL_ID (device_id + slave_id) back to a machine - used only for
  * diagnostics (telling "unknown device" apart from "known device, nothing running right now" in
  * mqttProduction.service.js logs); the actual update path re-joins this itself in one query
  * (poDetail.repository.js#findActiveByDeviceSlave). */

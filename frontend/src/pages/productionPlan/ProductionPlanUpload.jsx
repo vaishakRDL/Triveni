@@ -113,16 +113,23 @@ export default function ProductionPlanUpload() {
     setErrorRows(null);
     uploadMutation.reset();
     setFileMeta({ name: file.name, size: file.size });
-    await uploadMutation.mutateAsync({
+    const uploaded = await uploadMutation.mutateAsync({
       file,
       onUploadProgress: (evt) => setProgress(Math.round((evt.loaded * 100) / evt.total)),
     });
+    // Pre-fill Schedule Date/Shift from the file's own first row (its section's "AS ON" date and
+    // DAY/NIGHT, auto-matched to a real shift server-side) instead of leaving today's date/no
+    // shift as the default - still just a starting point, editable below before confirming.
+    if (uploaded.defaultScheduleDate) setOrderDate(uploaded.defaultScheduleDate);
+    if (uploaded.defaultShiftId) setShiftId(String(uploaded.defaultShiftId));
   };
 
   const changeFile = () => {
     setFileMeta(null);
     uploadMutation.reset();
     setErrorRows(null);
+    setOrderDate(dayjs().format('YYYY-MM-DD'));
+    setShiftId('');
   };
 
   const result = uploadMutation.data;
@@ -134,12 +141,17 @@ export default function ProductionPlanUpload() {
   };
 
   const handleConfirm = async () => {
-    const order = await confirmMutation.mutateAsync({ importId: result.importId, orderDate, shiftId: Number(shiftId) });
+    const order = await confirmMutation.mutateAsync({
+      importId: result.importId,
+      orderDate,
+      shiftId: shiftId ? Number(shiftId) : null,
+    });
     navigate(`/production-plans/${order.id}`);
   };
 
   const activeStep = !result ? 0 : result.validRows > 0 ? 2 : 1;
-  const selectedShiftName = shiftOptions?.find((s) => String(s.shiftId) === String(shiftId))?.shiftName;
+  const selectedShift = shiftOptions?.find((s) => String(s.shiftId) === String(shiftId));
+  const selectedShiftName = selectedShift ? `${selectedShift.shiftName}${selectedShift.description ? ` (${selectedShift.description})` : ''}` : null;
 
   return (
     <Box>
@@ -295,14 +307,16 @@ export default function ProductionPlanUpload() {
                   >
                     <TableHead>
                       <TableRow>
+                        <TableCell>Sheet</TableCell>
                         <TableCell>Row</TableCell>
                         <TableCell>Column</TableCell>
                         <TableCell>Error</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {errorRows.map((e) => (
-                        <TableRow key={e.id}>
+                      {errorRows.map((e, i) => (
+                        <TableRow key={i}>
+                          <TableCell>{e.raw_data?.sheetName || '—'}</TableCell>
                           <TableCell>{e.row_no}</TableCell>
                           <TableCell>{e.column_name}</TableCell>
                           <TableCell>{e.error_message}</TableCell>
@@ -324,7 +338,10 @@ export default function ProductionPlanUpload() {
                     </Typography>
                   </Stack>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Every valid row will be scheduled onto this Date + Shift.
+                    Each row already carries its own machine, priority and date from the file. Its Day
+                    Shift / Night Shift section auto-matches a shift whose Description (set in Shift
+                    Master) says "Day" or "Night" - pick a Shift below only as a fallback for rows whose
+                    section has no match yet.
                   </Typography>
 
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
@@ -345,11 +362,15 @@ export default function ProductionPlanUpload() {
                       value={shiftId}
                       onChange={(e) => setShiftId(e.target.value)}
                       InputProps={{ startAdornment: <InputAdornment position="start"><AccessTimeIcon fontSize="small" color="action" /></InputAdornment> }}
-                      sx={{ width: { xs: '100%', sm: 200 } }}
+                      sx={{ width: { xs: '100%', sm: 220 } }}
                     >
+                      <MenuItem value="">
+                        <em>None - leave unmatched rows unscheduled</em>
+                      </MenuItem>
                       {shiftOptions?.map((s) => (
                         <MenuItem key={s.shiftId} value={s.shiftId}>
                           {s.shiftName}
+                          {s.description ? ` (${s.description})` : ''}
                         </MenuItem>
                       ))}
                     </TextField>
@@ -363,7 +384,11 @@ export default function ProductionPlanUpload() {
                     <Divider />
                     <SummaryRow label="Schedule Date" value={dayjs(orderDate).format('DD MMM YYYY')} />
                     <Divider />
-                    <SummaryRow label="Shift" value={selectedShiftName || '—'} />
+                    <SummaryRow label="Shift" value={selectedShiftName || 'None'} />
+                    <Divider />
+                    <SummaryRow label="Day/Night Shift" value="Auto-matched from Shift Master" chip />
+                    <Divider />
+                    <SummaryRow label="Row Schedule Dates" value="From each section's AS ON date" chip />
                     <Divider />
                     <SummaryRow label="Row Priority" value="From Template" chip />
                     <Divider />
@@ -381,7 +406,7 @@ export default function ProductionPlanUpload() {
                     size="large"
                     fullWidth
                     startIcon={<RocketLaunchIcon />}
-                    disabled={!orderDate || !shiftId || confirmMutation.isPending}
+                    disabled={!orderDate || confirmMutation.isPending}
                     onClick={handleConfirm}
                     sx={{ py: 1.5 }}
                   >
@@ -423,7 +448,7 @@ export default function ProductionPlanUpload() {
                 icon={<EventAvailableIcon fontSize="small" />}
                 color="primary"
                 title="3. Schedule & Confirm"
-                description="Choose a date and shift, then confirm to import your rows."
+                description="Map Day/Night Shift to your real shifts, then confirm - machine, date and priority all come from the file itself."
               />
             </Stack>
           </Paper>
@@ -439,8 +464,9 @@ export default function ProductionPlanUpload() {
               {[
                 'Excel file (.xlsx or .xls) only',
                 `Maximum file size: ${MAX_UPLOAD_MB} MB`,
-                'First row should contain column headers',
+                'Each section starts with a "PROCESS PLAN MACHINE WISE DAY/NIGHT SHIFT AS ON ..." title row, then the column headers',
                 'Do not delete or rename columns',
+                'TOTAL/TARGET/GRAND TOTAL rows are recognized automatically - leave them as-is',
               ].map((req) => (
                 <Stack key={req} direction="row" spacing={1} alignItems="flex-start">
                   <Box sx={{ width: 4, height: 4, borderRadius: '50%', bgcolor: 'text.secondary', mt: 1, flexShrink: 0 }} />

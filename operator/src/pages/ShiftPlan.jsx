@@ -249,7 +249,7 @@ function parseScannedCoil(text) {
 // interactive cells (Production, Produced Qty, Coil Info) are untouched, they need the room.
 const PLAN_COLUMNS = ['Order', 'Customer', 'Item / Size', 'Shift / Operator / Lot', 'Qty', 'Production', 'Produced Qty', 'Coil Info'];
 
-function ProducedQtyCell({ row, disabled }) {
+function ProducedQtyCell({ row, disabled, disabledReason }) {
   const mutation = useUpdateProducedQty();
   const [value, setValue] = useState(row.produced_qty);
   const [syncedQty, setSyncedQty] = useState(row.produced_qty);
@@ -287,7 +287,17 @@ function ProducedQtyCell({ row, disabled }) {
         disabled={locked}
         sx={{ width: 96 }}
       />
-      <Tooltip title={row.production_status === 'COMPLETED' ? 'Completed - cannot be changed' : dirty ? 'Save' : 'Saved'}>
+      <Tooltip
+        title={
+          row.production_status === 'COMPLETED'
+            ? 'Completed - cannot be changed'
+            : locked && disabledReason
+              ? disabledReason
+              : dirty
+                ? 'Save'
+                : 'Saved'
+        }
+      >
         <span>
           <IconButton size="small" color={dirty ? 'primary' : 'success'} onClick={save} disabled={locked || !dirty || mutation.isPending}>
             {mutation.isPending ? <CircularProgress size={16} /> : dirty ? <SaveIcon fontSize="small" /> : <CheckCircleIcon fontSize="small" />}
@@ -623,6 +633,14 @@ export default function ShiftPlan() {
                       // until it's stopped/completed (matches the backend's single-running check).
                       const isRunning = row.production_status === 'RUNNING';
                       const someoneElseRunning = rows.some((r) => r.production_status === 'RUNNING' && r.id !== row.id);
+                      // Before Start has ever been pressed, Produced Qty should only be usable
+                      // when Start itself would be - same condition ProductionTimerCell disables
+                      // Start on (someoneElseRunning or missing Coil Info), minus the Start
+                      // mutation's own transient isPending, which has nothing to do with this
+                      // separate field. Once a row has actually started (RUNNING/STOPPED), there's
+                      // no Start button to mirror any more - Produced Qty keeps its existing
+                      // behavior there (still editable, locked only once COMPLETED).
+                      const startWouldBeDisabled = row.production_status === 'NOT_STARTED' && (someoneElseRunning || !hasCoilInfo(row));
                       return (
                         <TableRow
                           key={row.id}
@@ -668,7 +686,17 @@ export default function ShiftPlan() {
                             <ProductionTimerCell row={row} disabledStart={someoneElseRunning} />
                           </TableCell>
                           <TableCell>
-                            <ProducedQtyCell row={row} disabled={someoneElseRunning} />
+                            <ProducedQtyCell
+                              row={row}
+                              disabled={someoneElseRunning || startWouldBeDisabled}
+                              disabledReason={
+                                someoneElseRunning
+                                  ? 'Another order is running on this machine'
+                                  : startWouldBeDisabled
+                                    ? 'Add Coil Info and press Start first'
+                                    : null
+                              }
+                            />
                           </TableCell>
                           <TableCell>
                             <CoilInfoCell row={row} onOpen={setCoilRow} disabled={someoneElseRunning} />
