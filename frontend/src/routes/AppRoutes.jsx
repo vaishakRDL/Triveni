@@ -18,6 +18,7 @@ import MachineDetailsPage from '../pages/dashboard/MachineDetailsPage';
 import QualityLayout from '../pages/quality/QualityLayout';
 import InspectionReport from '../pages/quality/InspectionReport';
 import InspectionPlanBuilder from '../pages/quality/InspectionPlanBuilder';
+import ReportTemplateBuilder from '../pages/quality/ReportTemplateBuilder';
 import InventoryLayout from '../pages/inventory/InventoryLayout';
 import UserManagement from '../pages/users/UserManagement';
 import RoleManagement from '../pages/users/RoleManagement';
@@ -53,7 +54,7 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoute permission={PERMISSIONS.PLANNING_VIEW} />}>
           <Route path="/planning" element={<MachinePlanning />} />
         </Route>
-        <Route element={<ProtectedRoute permission={[PERMISSIONS.MASTER_DATA_VIEW, PERMISSIONS.MACHINE_VIEW]} />}>
+        <Route element={<ProtectedRoute permission={[PERMISSIONS.MASTER_DATA_VIEW, PERMISSIONS.MACHINE_VIEW, PERMISSIONS.QUALITY_VIEW]} />}>
           <Route path="/master" element={<MasterPage />} />
         </Route>
         <Route
@@ -83,6 +84,8 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoute permission={PERMISSIONS.QUALITY_MANAGE} />}>
           <Route path="/quality/inspection-plans/new" element={<InspectionPlanBuilder />} />
           <Route path="/quality/inspection-plans/:id/edit" element={<InspectionPlanBuilder />} />
+          <Route path="/quality/report-templates/new" element={<ReportTemplateBuilder />} />
+          <Route path="/quality/report-templates/:id/edit" element={<ReportTemplateBuilder />} />
         </Route>
 
         <Route element={<ProtectedRoute permission={PERMISSIONS.INVENTORY_VIEW} />}>

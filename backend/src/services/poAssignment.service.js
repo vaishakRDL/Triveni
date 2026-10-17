@@ -3,9 +3,28 @@ const poDetailRepository = require('../repositories/poDetail.repository');
 const poOrderRepository = require('../repositories/poOrder.repository');
 const machineRepository = require('../repositories/machine.repository');
 const shiftRepository = require('../repositories/shift.repository');
+const downtimeLogRepository = require('../repositories/downtimeLog.repository');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
 const websocketService = require('./websocket.service');
+
+/** Only one timer should ever run on a machine at once - the reverse of downtimeLog.service.js
+ * #start stopping production: starting/resuming production here always ends whatever downtime is
+ * currently active on that machine first, in the same transaction. Goes straight at the
+ * repository (not downtimeLogService.end) to avoid a require cycle - downtimeLog.service.js
+ * already requires this file the other way round, for the Downtime-stops-Production direction. */
+async function endActiveDowntimeIfAny(machineId, req, connection) {
+  const active = await downtimeLogRepository.findActiveByMachine(machineId, connection);
+  if (!active) return;
+  const ended = await downtimeLogRepository.end(active.id, { endedAt: new Date(), endedBy: req.user?.id }, connection);
+  await auditService.fromRequest(req, {
+    action: 'END',
+    module: 'downtime_log',
+    recordId: active.id,
+    oldValue: { started_at: active.started_at },
+    newValue: { ended_at: ended.ended_at },
+  });
+}
 
 // Every row is scheduled directly onto a Date + Shift at import time (picked once on the
 // Production Order upload screen and stamped onto every row it creates) - a machine's plan for a
@@ -28,6 +47,7 @@ async function getShiftSummary() {
   return shifts.map((s) => ({
     shiftId: s.id,
     shiftName: s.shift_name,
+    description: s.description,
     startTime: s.start_time,
     endTime: s.end_time,
   }));
@@ -127,6 +147,7 @@ async function startProduction(id, req) {
       oldValue: { production_status: row.production_status },
       newValue: { production_status: 'RUNNING' },
     });
+    await endActiveDowntimeIfAny(row.machine_id, req, connection);
 
     const updated = await poDetailRepository.findById(id, connection);
     websocketService.emitProductionUpdate(updated);
@@ -156,6 +177,7 @@ async function resumeProduction(id, req) {
       oldValue: { production_status: 'STOPPED', production_end_at: row.production_end_at },
       newValue: { production_status: 'RUNNING', production_end_at: null },
     });
+    await endActiveDowntimeIfAny(row.machine_id, req, connection);
 
     const updated = await poDetailRepository.findById(id, connection);
     websocketService.emitProductionUpdate(updated);

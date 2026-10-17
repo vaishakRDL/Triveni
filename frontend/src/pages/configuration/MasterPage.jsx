@@ -10,6 +10,8 @@ import CustomerMaster from './CustomerMaster';
 import ItemMaster from './ItemMaster';
 import MachineMaster from '../machine/MachineMaster';
 import CustomerItemMapping from './CustomerItemMapping';
+import InspectionPlanList from '../quality/InspectionPlanList';
+import ReportTemplateList from '../quality/ReportTemplateList';
 
 // Same "each tab is its own already-built module screen, rendered as-is" pattern as
 // ConfigurationPage.jsx - switching tabs never navigates away from /master, it just swaps which
@@ -18,11 +20,17 @@ import CustomerItemMapping from './CustomerItemMapping';
 // header above covers it, so a second "Customers"/"Items"/"Machine Master" heading would just be
 // noise. `props` carries per-tab extras (MachineMaster's `hideHeader` suppresses the PageHeader it
 // still shows when visited standalone at /machines - see navigation.jsx's HIDDEN_NAV_ITEMS).
+// Inspection Plans and Report Templates live here (not Configuration) since both are
+// per-customer/per-item reference data, same category as Customers/Items - "New"/"Edit" for
+// either still drills into its own dedicated builder page, same as Checklist Templates does from
+// Configuration.
 const TABS = [
   { value: 'customers', label: 'Customers', permission: PERMISSIONS.MASTER_DATA_VIEW, Component: CustomerMaster },
   { value: 'items', label: 'Items', permission: PERMISSIONS.MASTER_DATA_VIEW, Component: ItemMaster },
   { value: 'machines', label: 'Machines', permission: PERMISSIONS.MACHINE_VIEW, Component: MachineMaster, props: { hideHeader: true } },
   { value: 'customer-items', label: 'Customer-Item Mapping', permission: PERMISSIONS.MASTER_DATA_VIEW, Component: CustomerItemMapping },
+  { value: 'inspection-plans', label: 'Inspection Plans', permission: PERMISSIONS.QUALITY_VIEW, Component: InspectionPlanList },
+  { value: 'report-templates', label: 'Report Templates', permission: PERMISSIONS.QUALITY_VIEW, Component: ReportTemplateList },
 ];
 
 export default function MasterPage() {

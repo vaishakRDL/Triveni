@@ -18,7 +18,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import FormDialog from '../../components/common/FormDialog';
 import { useShifts, useCreateShift, useUpdateShift } from '../../hooks/useShifts';
 
-const emptyForm = { shiftName: '', startTime: '', endTime: '' };
+const emptyForm = { shiftName: '', description: '', startTime: '', endTime: '' };
 
 /** HH:MM:SS (or HH:MM) from the API -> HH:MM for an <input type="time">. */
 function toTimeInput(value) {
@@ -69,6 +69,7 @@ export default function ShiftMaster() {
     setEditing(row);
     setForm({
       shiftName: row.shift_name,
+      description: row.description || '',
       startTime: toTimeInput(row.start_time),
       endTime: toTimeInput(row.end_time),
     });
@@ -83,11 +84,13 @@ export default function ShiftMaster() {
     // shiftCode/breakDurationMinutes aren't editable fields on this screen - a new shift gets a
     // code derived from its name and no break; an existing shift keeps whatever it already had for
     // both, unchanged, so editing the name/timings never silently resets them.
+    const description = form.description.trim() || null;
     if (editing) {
       await updateShift.mutateAsync({
         id: editing.id,
         shiftCode: editing.shift_code,
         shiftName,
+        description,
         startTime: form.startTime,
         endTime: form.endTime,
         breakDurationMinutes: editing.break_duration_minutes || 0,
@@ -97,6 +100,7 @@ export default function ShiftMaster() {
       await createShift.mutateAsync({
         shiftCode: deriveShiftCode(shiftName),
         shiftName,
+        description,
         startTime: form.startTime,
         endTime: form.endTime,
       });
@@ -112,6 +116,7 @@ export default function ShiftMaster() {
       id: row.id,
       shiftCode: row.shift_code,
       shiftName: row.shift_name,
+      description: row.description || null,
       startTime: toTimeInput(row.start_time),
       endTime: toTimeInput(row.end_time),
       breakDurationMinutes: row.break_duration_minutes || 0,
@@ -125,6 +130,7 @@ export default function ShiftMaster() {
 
   const columns = [
     { key: 'shift_name', label: 'Shift Name' },
+    { key: 'description', label: 'Description', render: (row) => row.description || '—' },
     { key: 'start_time', label: 'Start', render: (row) => formatTime(row.start_time) },
     { key: 'end_time', label: 'End', render: (row) => formatTime(row.end_time) },
     {
@@ -192,6 +198,13 @@ export default function ShiftMaster() {
           placeholder="e.g. Shift A"
           value={form.shiftName}
           onChange={(e) => setForm((f) => ({ ...f, shiftName: e.target.value }))}
+        />
+        <TextField
+          label="Description"
+          placeholder="e.g. Day, Night"
+          helperText="Type Day or Night here to have Production Order imports auto-match this shift to the file's Day/Night Shift sections"
+          value={form.description}
+          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField

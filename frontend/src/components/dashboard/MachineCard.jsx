@@ -54,7 +54,7 @@ function StatTile({ icon, label, value, accent }) {
         {icon}
       </Box>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, display: 'block' }}>
+        <Typography variant="caption" color="text.secondary" noWrap sx={{ fontWeight: 500, display: 'block' }}>
           {label}
         </Typography>
         <Typography variant="subtitle2" fontWeight={700} noWrap>

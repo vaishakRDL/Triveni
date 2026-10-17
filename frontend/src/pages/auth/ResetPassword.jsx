@@ -26,7 +26,7 @@ const ACCENT = '#2563EB';
 const ACCENT_DARK = '#1D4ED8';
 const WARM_WHITE = '#FAF9F6';
 
-const LOGO_SRC = '/triveni-steel-logo-transparent.png';
+const LOGO_SRC = '/Triveni/triveni-steel-logo-transparent.png';
 
 export default function ResetPassword() {
   const navigate = useNavigate();

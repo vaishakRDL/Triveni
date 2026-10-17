@@ -21,10 +21,12 @@ router.use('/checklist', require('./checklist.routes'));
 router.use('/quality-inspection-plans', require('./qualityInspectionPlans.routes'));
 router.use('/quality-defect-catalog', require('./qualityDefectCatalog.routes'));
 router.use('/quality-inspections', require('./qualityInspections.routes'));
+router.use('/quality-report-templates', require('./qualityReportTemplates.routes'));
 router.use('/quality-capa', require('./qualityCapa.routes'));
 router.use('/quality-attachments', require('./qualityAttachments.routes'));
 router.use('/inventory', require('./inventory.routes'));
 router.use('/warehouses', require('./warehouses.routes'));
 router.use('/system-settings', require('./systemSettings.routes'));
+router.use('/raw-data', require('./rawData.routes'));
 
 module.exports = router;
