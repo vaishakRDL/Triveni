@@ -437,6 +437,7 @@ export default function ReportTemplateBuilder() {
   const updateTemplate = useUpdateReportTemplate();
 
   const [templateName, setTemplateName] = useState('');
+  const [reportType, setReportType] = useState('INSPECTION_REPORT');
   const [machine, setMachine] = useState(null); // null = the default/fallback template
   const [isDefault, setIsDefault] = useState(false);
   const [machineSearch, setMachineSearch] = useState('');
@@ -457,6 +458,7 @@ export default function ReportTemplateBuilder() {
   useEffect(() => {
     if (isEdit && existing && !loaded) {
       setTemplateName(existing.template_name);
+      setReportType(existing.report_type || 'INSPECTION_REPORT');
       setIsDefault(!existing.machine_id);
       if (existing.machine_id) {
         setMachine({ id: existing.machine_id, machine_code: existing.machine_code, machine_name: existing.machine_name });
@@ -496,7 +498,7 @@ export default function ReportTemplateBuilder() {
   const submit = async () => {
     const payload = {
       machineId: isDefault ? null : machine?.id,
-      reportType: 'INSPECTION_REPORT',
+      reportType,
       templateName,
       layoutJson: buildLayoutJson(),
     };
@@ -544,6 +546,19 @@ export default function ReportTemplateBuilder() {
             <Stack spacing={2}>
               <TextField label="Template Name" value={templateName} onChange={(e) => setTemplateName(e.target.value)} required fullWidth />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+                <TextField
+                  select
+                  label="Report Type"
+                  size="small"
+                  sx={{ minWidth: 220 }}
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value)}
+                  disabled={isEdit}
+                  helperText={isEdit ? 'Cannot be changed after creation' : undefined}
+                >
+                  <MenuItem value="INSPECTION_REPORT">Last Piece Inspection Report</MenuItem>
+                  <MenuItem value="FPI_REPORT">First Piece Inspection Report</MenuItem>
+                </TextField>
                 <TextField
                   select
                   label="Applies To"

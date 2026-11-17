@@ -21,30 +21,37 @@ async function findById(id, connection = pool) {
  * customer.repository.js#findByName) and is commonly null - tiers 2/3 are what keep matching
  * working for a lot whose customer isn't (yet, or ever) in the Customers master.
  */
+// One plan now serves both FPI and LPI - the plan builder no longer asks for an inspection type
+// (new plans are stored as 'FINAL'). Any FPI/FINAL plan matches either stage; if legacy data still
+// has separate FPI and FINAL plans for the same tier, the one matching this inspection's own type
+// wins, then the newest.
+const SHARED_PLAN_TYPES = ['FINAL', 'FPI'];
+
 async function findMatchingPlan(customerId, itemCode, inspectionType, connection = pool) {
+  const typeFilter = `inspection_type IN (:sharedTypes) AND is_active = 1
+     ORDER BY (inspection_type = :inspectionType) DESC, id DESC LIMIT 1`;
+  const common = { inspectionType, sharedTypes: SHARED_PLAN_TYPES };
+
   if (customerId) {
     const [specific] = await connection.query(
       `SELECT * FROM quality_inspection_plans
-       WHERE customer_id = :customerId AND item_code = :itemCode AND inspection_type = :inspectionType AND is_active = 1
-       ORDER BY id DESC LIMIT 1`,
-      { customerId, itemCode, inspectionType }
+       WHERE customer_id = :customerId AND item_code = :itemCode AND ${typeFilter}`,
+      { ...common, customerId, itemCode }
     );
     if (specific[0]) return specific[0];
   }
 
   const [itemOnly] = await connection.query(
     `SELECT * FROM quality_inspection_plans
-     WHERE customer_id IS NULL AND item_code = :itemCode AND inspection_type = :inspectionType AND is_active = 1
-     ORDER BY id DESC LIMIT 1`,
-    { itemCode, inspectionType }
+     WHERE customer_id IS NULL AND item_code = :itemCode AND ${typeFilter}`,
+    { ...common, itemCode }
   );
   if (itemOnly[0]) return itemOnly[0];
 
   const [generic] = await connection.query(
     `SELECT * FROM quality_inspection_plans
-     WHERE customer_id IS NULL AND item_code IS NULL AND inspection_type = :inspectionType AND is_active = 1
-     ORDER BY id DESC LIMIT 1`,
-    { inspectionType }
+     WHERE customer_id IS NULL AND item_code IS NULL AND ${typeFilter}`,
+    common
   );
   return generic[0] || null;
 }

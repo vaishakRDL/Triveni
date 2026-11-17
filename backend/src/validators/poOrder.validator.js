@@ -8,4 +8,11 @@ const confirmImportSchema = z.object({
   shiftId: z.number().int().positive().nullable().optional(),
 });
 
-module.exports = { confirmImportSchema };
+// Alternative to uploading an Excel file - fetches the plan from the external Production Plan
+// API for one date instead (see poExcelImport.service.js#fetchExternalPlan). The API has no
+// concept of shift - it's selected by the user at confirm time (confirmImportSchema above).
+const fetchExternalPlanSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD'),
+});
+
+module.exports = { confirmImportSchema, fetchExternalPlanSchema };

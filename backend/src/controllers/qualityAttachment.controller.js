@@ -19,9 +19,6 @@ const upload = asyncHandler(async (req, res) => {
   success(res, { message: 'Attachment uploaded', data: attachment, statusCode: 201 });
 });
 
-/** Streams the stored file back - the first file-serving route in this repo (see
- * qualityUpload.js's comment); gated behind the same auth+permission chain as every other
- * route, so an attachment can't be fetched by URL guessing without a valid session. */
 const getFile = asyncHandler(async (req, res) => {
   const attachment = await service.getById(Number(req.params.id));
   if (!fs.existsSync(attachment.file_path)) throw ApiError.notFound('The stored file is missing');

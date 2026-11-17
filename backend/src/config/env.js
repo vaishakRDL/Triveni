@@ -70,10 +70,25 @@ const env = {
     timeoutMs: parseInt(process.env.COIL_LOOKUP_API_TIMEOUT_MS || '8000', 10),
   },
 
+  // Optional feature, same pattern as coilLookup above - if PRODUCTION_PLAN_API_URL isn't set,
+  // fetchExternalPlan() throws a plain "not configured" error instead of the Upload Production
+  // Order screen's "Fetch from API" option silently doing nothing. The real API ("Schedule
+  // Details API") is called as GET {url}?date=YYYY-MM-DD with a static token - exact header name
+  // TBD, assumed Authorization: Bearer <token> until confirmed.
+  productionPlanApi: {
+    url: process.env.PRODUCTION_PLAN_API_URL || '',
+    token: process.env.PRODUCTION_PLAN_API_TOKEN || '',
+    // A day's plan can run to thousands of rows - 60s default leaves room for a slow upstream.
+    timeoutMs: parseInt(process.env.PRODUCTION_PLAN_API_TIMEOUT_MS || '60000', 10),
+  },
+
   // Where the frontend actually lives - used to build the reset-password link in the forgot-
   // password email. Falls back to CORS_ORIGIN (already the frontend's origin in every env this
-  // app runs in) so nothing new needs setting just to get a correct link.
-  frontendUrl: process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // app runs in) so nothing new needs setting just to get a correct link. CORS_ORIGIN can itself
+  // be a comma-separated list (see parseCorsOrigin above) - unlike corsOrigin, this needs exactly
+  // one URL, so only the first entry is used (the raw string previously ended up concatenated
+  // straight into the reset link as one broken, comma-filled "URL").
+  frontendUrl: process.env.FRONTEND_URL || (process.env.CORS_ORIGIN || '').split(',')[0].trim() || 'http://localhost:5173',
 
   // Optional feature, same pattern as coilLookup/mqtt above - if SMTP_HOST isn't set, mailer
   // .service.js just logs the message instead of sending it (fine for local dev, where a

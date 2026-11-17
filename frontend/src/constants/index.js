@@ -61,6 +61,20 @@ export const DEFECT_CATEGORY_LABELS = {
   MINOR: 'Minor',
 };
 
+// quality_inspections.stage - FPI and LPI are two independent passes on the same lot (see
+// qualityInspection.service.js#startInspection).
+export const STAGE_LABELS = {
+  FPI: 'First Piece',
+  LPI: 'Last Piece',
+};
+
+export const OBSERVATION_STATUS_LABELS = {
+  OPEN: 'Open',
+  IN_PROGRESS: 'In Progress',
+  RESOLVED: 'Resolved',
+  CLOSED: 'Closed',
+};
+
 export const PARAMETER_CATEGORIES = [
   'DIMENSION',
   'WEIGHT',

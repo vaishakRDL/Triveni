@@ -10,29 +10,84 @@ const BASE_SELECT = `
   LEFT JOIN users ru ON ru.id = qi.released_by
 `;
 
+// Shared by findPendingInspectionQueue's WHERE and its SELECTed needs_fpi/needs_lpi flags - a
+// lot "needs FPI" once it has started (regardless of produced_qty - FPI happens right after
+// setup, before the bulk run) and has no FPI row yet, or one sitting in REWORK_REQUIRED/HOLD
+// awaiting the inspector to come back to it. "needs LPI" is the same idea at the opposite end -
+// fully produced, no (or reopenable) LPI row. Both are soft gates only; nothing here blocks
+// Start/Stop/Resume/Reset on the lot itself.
+const NEEDS_FPI_SQL = `(mp.production_start_at IS NOT NULL AND (fpi_qi.id IS NULL OR fpi_qi.status IN ('REWORK_REQUIRED', 'HOLD')))`;
+const NEEDS_LPI_SQL = `(mp.produced_qty >= mp.quantity AND (lpi_qi.id IS NULL OR lpi_qi.status IN ('REWORK_REQUIRED', 'HOLD')))`;
+
 /**
- * Completed-but-unhandled lots: machine_planning rows fully produced (produced_qty >= quantity)
- * with either no quality_inspections row yet (brand new, pending_reason='NEW'), or an existing
- * one sitting in REWORK_REQUIRED/HOLD awaiting the inspector to come back to it. lot_no has no
- * uniqueness constraint anywhere in this app, so machine_planning.id (not lot_no) is the join key.
+ * The unified "Inspection" tab's queue: one row per lot that needs EITHER a First Piece or a
+ * Last Piece inspection (or both - rare, but possible if production raced ahead between the lot
+ * starting and now). Replaces the old separate findPendingFpiLots/findPendingLpiLots - merging
+ * two independently-paginated lists client-side doesn't work once pagination/search are real
+ * (a lot could land on FPI page 2 but LPI page 1), so the union + pagination + search now all
+ * happen in one query instead. lot_no has no uniqueness constraint anywhere in this app, so
+ * machine_planning.id (not lot_no) is the join key.
  */
-async function findPendingLots() {
+async function findPendingInspectionQueue({ search, page = 1, pageSize = 25 } = {}) {
+  const conditions = ['mp.machine_id IS NOT NULL', `(${NEEDS_FPI_SQL} OR ${NEEDS_LPI_SQL})`];
+  const params = {};
+  if (search) {
+    conditions.push(`(
+      COALESCE(mp.source_order_no, po.order_no) LIKE :search OR
+      mp.lot_no LIKE :search OR
+      mp.coil_no LIKE :search OR
+      mp.item_code LIKE :search OR
+      mp.customer_name LIKE :search OR
+      m.machine_code LIKE :search OR
+      m.machine_name LIKE :search
+    )`);
+    params.search = `%${search}%`;
+  }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+  const limit = Number(pageSize);
+  const offset = (Number(page) - 1) * limit;
+
+  const fromJoin = `
+    FROM machine_planning mp
+    JOIN production_order po ON po.id = mp.order_id
+    JOIN machines m ON m.id = mp.machine_id
+    LEFT JOIN quality_inspections fpi_qi ON fpi_qi.machine_planning_id = mp.id AND fpi_qi.stage = 'FPI'
+    LEFT JOIN quality_inspections lpi_qi ON lpi_qi.machine_planning_id = mp.id AND lpi_qi.stage = 'LPI'
+  `;
+
   const [rows] = await pool.query(
-    `SELECT mp.id AS machine_planning_id, mp.order_id, COALESCE(mp.source_order_no, po.order_no) AS order_no,
+    `SELECT mp.id AS machine_planning_id, COALESCE(mp.source_order_no, po.order_no) AS order_no,
             mp.lot_no, mp.coil_no, mp.item_code, mp.customer_name,
-            mp.quantity, mp.produced_qty, mp.machine_id, m.machine_code, m.machine_name, mp.operator_name, mp.shift_id,
-            qi.id AS inspection_id, qi.status AS inspection_status,
-            CASE WHEN qi.id IS NULL THEN 'NEW' ELSE qi.status END AS pending_reason
+            mp.quantity, mp.produced_qty, mp.machine_id, m.machine_code, m.machine_name,
+            ${NEEDS_FPI_SQL} AS needs_fpi,
+            fpi_qi.id AS fpi_inspection_id,
+            CASE WHEN fpi_qi.id IS NULL THEN 'NEW' ELSE fpi_qi.status END AS fpi_pending_reason,
+            ${NEEDS_LPI_SQL} AS needs_lpi,
+            lpi_qi.id AS lpi_inspection_id,
+            CASE WHEN lpi_qi.id IS NULL THEN 'NEW' ELSE lpi_qi.status END AS lpi_pending_reason
+     ${fromJoin}
+     ${where}
+     ORDER BY mp.id DESC
+     LIMIT :limit OFFSET :offset`,
+    { ...params, limit, offset }
+  );
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${fromJoin} ${where}`, params);
+  return { rows, total, page: Number(page), pageSize: limit };
+}
+
+/** Grand totals for the queue's KPI tiles - deliberately unfiltered by search/page, so they read
+ * as "how many lots need this right now" rather than "how many match the current search". */
+async function countPendingInspections() {
+  const [[row]] = await pool.query(
+    `SELECT SUM(${NEEDS_FPI_SQL}) AS fpi_count, SUM(${NEEDS_LPI_SQL}) AS lpi_count
      FROM machine_planning mp
      JOIN production_order po ON po.id = mp.order_id
      JOIN machines m ON m.id = mp.machine_id
-     LEFT JOIN quality_inspections qi ON qi.machine_planning_id = mp.id
-     WHERE mp.machine_id IS NOT NULL
-       AND mp.produced_qty >= mp.quantity
-       AND (qi.id IS NULL OR qi.status IN ('REWORK_REQUIRED', 'HOLD'))
-     ORDER BY mp.id DESC`
+     LEFT JOIN quality_inspections fpi_qi ON fpi_qi.machine_planning_id = mp.id AND fpi_qi.stage = 'FPI'
+     LEFT JOIN quality_inspections lpi_qi ON lpi_qi.machine_planning_id = mp.id AND lpi_qi.stage = 'LPI'
+     WHERE mp.machine_id IS NOT NULL`
   );
-  return rows;
+  return { fpiCount: Number(row.fpi_count) || 0, lpiCount: Number(row.lpi_count) || 0 };
 }
 
 async function findMachinePlanningRow(machinePlanningId, connection = pool) {
@@ -47,8 +102,11 @@ async function findMachinePlanningRow(machinePlanningId, connection = pool) {
   return rows[0] || null;
 }
 
-async function findByMachinePlanningId(machinePlanningId, connection = pool) {
-  const [rows] = await connection.query(`${BASE_SELECT} WHERE qi.machine_planning_id = :machinePlanningId`, { machinePlanningId });
+async function findByMachinePlanningIdAndStage(machinePlanningId, stage, connection = pool) {
+  const [rows] = await connection.query(`${BASE_SELECT} WHERE qi.machine_planning_id = :machinePlanningId AND qi.stage = :stage`, {
+    machinePlanningId,
+    stage,
+  });
   return rows[0] || null;
 }
 
@@ -72,12 +130,16 @@ async function findLatestForPreview(machineId) {
 
 /** Traceability list - full history across every inspection, filterable. Mirrors
  * machine.repository.js's findAll pagination shape. */
-async function findAll({ status, machineId, itemCode, customerName, inspectorId, dateFrom, dateTo, page = 1, pageSize = 25 } = {}) {
+async function findAll({ status, stage, machineId, itemCode, customerName, inspectorId, dateFrom, dateTo, page = 1, pageSize = 25 } = {}) {
   const conditions = ['1=1'];
   const params = {};
   if (status) {
     conditions.push('qi.status = :status');
     params.status = status;
+  }
+  if (stage) {
+    conditions.push('qi.stage = :stage');
+    params.stage = stage;
   }
   if (machineId) {
     conditions.push('qi.machine_id = :machineId');
@@ -121,16 +183,17 @@ async function findAll({ status, machineId, itemCode, customerName, inspectorId,
 async function create(data, connection) {
   const [result] = await connection.query(
     `INSERT INTO quality_inspections
-       (inspection_no, machine_planning_id, order_no, lot_no, item_code, size, item_name, customer_name, machine_id,
+       (inspection_no, machine_planning_id, stage, order_no, lot_no, item_code, size, item_name, customer_name, machine_id,
         operator_name, shift_id, quantity_produced, coil_no, grade, coil_size, coil_wt, inspection_plan_id,
         inspection_type, sample_size, inspection_datetime, inspector_id)
      VALUES
-       (:inspectionNo, :machinePlanningId, :orderNo, :lotNo, :itemCode, :size, :itemName, :customerName, :machineId,
+       (:inspectionNo, :machinePlanningId, :stage, :orderNo, :lotNo, :itemCode, :size, :itemName, :customerName, :machineId,
         :operatorName, :shiftId, :quantityProduced, :coilNo, :grade, :coilSize, :coilWt, :inspectionPlanId,
         :inspectionType, :sampleSize, :inspectionDatetime, :inspectorId)`,
     {
       inspectionNo: data.inspectionNo,
       machinePlanningId: data.machinePlanningId,
+      stage: data.stage,
       orderNo: data.orderNo,
       lotNo: data.lotNo ?? null,
       itemCode: data.itemCode,
@@ -300,18 +363,22 @@ async function markReleased(id, releasedBy, connection) {
  * production elsewhere in Machine Insights. */
 async function sumQualityForMachineShift(machineId, windowStart, windowEnd) {
   const [[row]] = await pool.query(
+    // stage = 'LPI' is hard-coded, not a parameter: only a Last Piece Inspection disposes of the
+    // lot's full accepted/rejected quantity - an FPI decision (a single sample piece) must never
+    // shift this number, which feeds OEE Quality% (machineInsights.service.js#computeOee).
     `SELECT COALESCE(SUM(quantity_accepted), 0) AS accepted_qty, COALESCE(SUM(quantity_rejected), 0) AS rejected_qty
      FROM quality_inspections
-     WHERE machine_id = :machineId AND inspection_datetime >= :windowStart AND inspection_datetime < :windowEnd`,
+     WHERE machine_id = :machineId AND stage = 'LPI' AND inspection_datetime >= :windowStart AND inspection_datetime < :windowEnd`,
     { machineId, windowStart, windowEnd }
   );
   return row;
 }
 
 module.exports = {
-  findPendingLots,
+  findPendingInspectionQueue,
+  countPendingInspections,
   findMachinePlanningRow,
-  findByMachinePlanningId,
+  findByMachinePlanningIdAndStage,
   findById,
   findLatestForPreview,
   findAll,

@@ -5,10 +5,14 @@ const coilLookupService = require('../services/coilLookup.service');
 
 const lookup = asyncHandler(async (req, res) => {
   const coilNo = (req.params.coilNo || '').trim();
+  const div = (req.query.div || '').trim();
   if (!coilNo) {
     throw ApiError.badRequest('coilNo is required');
   }
-  const info = await coilLookupService.lookupCoil(coilNo);
+  if (!div) {
+    throw ApiError.badRequest('div (query param) is required');
+  }
+  const info = await coilLookupService.lookupCoil(coilNo, div);
   success(res, { message: 'OK', data: info });
 });
 

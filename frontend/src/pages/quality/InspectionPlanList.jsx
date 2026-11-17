@@ -4,7 +4,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
-import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -17,18 +16,10 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { getInspectionPlan } from '../../api/qualityInspectionPlan.api';
 import { useInspectionPlans, useDeleteInspectionPlan, useUpdateInspectionPlan } from '../../hooks/useQualityInspectionPlans';
 
-const TYPE_COLORS = { INCOMING: 'secondary', IN_PROCESS: 'info', FINAL: 'success' };
-const TYPE_LABELS = { INCOMING: 'Incoming', IN_PROCESS: 'In-Process', FINAL: 'Final' };
-
 const PLAN_COLUMNS = (onDeactivate, onActivate, navigate) => [
   { key: 'plan_name', label: 'Plan Name' },
   { key: 'customer_name', label: 'Customer', render: (row) => row.customer_name || <em>Any customer</em> },
   { key: 'item_code', label: 'Item Code', render: (row) => row.item_code || <em>Generic (any item)</em> },
-  {
-    key: 'inspection_type',
-    label: 'Inspection Type',
-    render: (row) => <Chip size="small" label={TYPE_LABELS[row.inspection_type]} color={TYPE_COLORS[row.inspection_type]} />,
-  },
   { key: 'sample_size', label: 'Sample Size' },
   { key: 'parameter_count', label: 'Parameters' },
   {

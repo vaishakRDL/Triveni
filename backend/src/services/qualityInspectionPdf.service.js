@@ -477,7 +477,8 @@ async function loadContext(inspectionId) {
 
 async function generateInspectionPdf(inspectionId, res) {
   const ctx = await loadContext(inspectionId);
-  const template = await qualityReportTemplateRepository.resolveTemplate(ctx.inspection.machine_id, 'INSPECTION_REPORT');
+  const reportType = ctx.inspection.stage === 'FPI' ? 'FPI_REPORT' : 'INSPECTION_REPORT';
+  const template = await qualityReportTemplateRepository.resolveTemplate(ctx.inspection.machine_id, reportType);
   if (!template) throw ApiError.badRequest('No Quality Report template is configured');
 
   const doc = new PDFDocument({ size: 'A4', margin: PAGE_MARGIN, bufferPages: true, layout: template.layout_json.pageLayout === 'landscape' ? 'landscape' : 'portrait' });

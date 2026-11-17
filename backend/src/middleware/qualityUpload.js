@@ -4,10 +4,6 @@ const fs = require('fs');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 
-// A second, independent multer instance from fileUpload.js's excelUpload - that one is
-// hard-locked to .xlsx/.xls. Quality attachments are photos and documents (defect photos, test
-// certificates, measurement reports, calibration certificates), so this one accepts images and
-// PDFs instead, writing into its own subdirectory under the shared upload root.
 const qualityUploadDir = path.resolve(process.cwd(), env.upload.dir, 'quality');
 if (!fs.existsSync(qualityUploadDir)) fs.mkdirSync(qualityUploadDir, { recursive: true });
 

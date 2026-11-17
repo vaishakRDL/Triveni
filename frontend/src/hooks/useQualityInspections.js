@@ -1,8 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/qualityInspection.api';
 
-export function usePendingInspections() {
-  return useQuery({ queryKey: ['quality-inspections-pending'], queryFn: api.listPendingInspections });
+export function usePendingInspectionQueue(params) {
+  return useQuery({
+    queryKey: ['quality-inspections-pending', params],
+    queryFn: () => api.listPendingInspectionQueue(params),
+    keepPreviousData: true,
+  });
 }
 
 export function useInspections(params) {
@@ -22,7 +26,7 @@ function invalidateInspection(qc, id) {
 export function useStartInspection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ machinePlanningId, inspectionType }) => api.startInspection(machinePlanningId, inspectionType),
+    mutationFn: ({ machinePlanningId, stage, inspectionType }) => api.startInspection(machinePlanningId, stage, inspectionType),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['quality-inspections-pending'] }),
   });
 }

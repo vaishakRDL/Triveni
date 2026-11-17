@@ -9,10 +9,6 @@ const auditService = require('./audit.service');
 const NEGATIVE_VALUES = new Set(['NO', 'NOT_OK', 'FAIL']);
 const BINARY_TYPES = new Set(['YES_NO', 'OK_NOT_OK', 'PASS_FAIL']);
 
-/** Turns a Date + a template's frequency into the key that "one submission per period" is
- * enforced against - mirrors the date-math style of downtimeLog.service.js's shiftWindow(),
- * just producing a string key instead of a datetime range. All computed in UTC to avoid
- * server-timezone drift, consistent with dateStrings:true elsewhere in this app. */
 function computePeriodKey(scheduleDate, frequency) {
   const [y, m, d] = scheduleDate.split('-').map(Number);
 
@@ -20,9 +16,6 @@ function computePeriodKey(scheduleDate, frequency) {
 
   if (frequency === 'MONTHLY') return `${y}-${String(m).padStart(2, '0')}`;
 
-  // WEEKLY: standard ISO-8601 week key (GGGG-Www) - shift to the Thursday of this week (ISO
-  // weeks belong to the year containing their Thursday), then count whole weeks since that
-  // ISO year's own week 1.
   const date = new Date(Date.UTC(y, m - 1, d));
   const dayNum = date.getUTCDay() || 7; // Monday=1 .. Sunday=7
   date.setUTCDate(date.getUTCDate() + 4 - dayNum);
@@ -54,9 +47,6 @@ function validResponseValue(question, value) {
   }
 }
 
-/** Lists every template currently assigned+active for a machine, alongside whether it's already
- * been submitted for its own current period (Daily=today, Weekly=this ISO week, Monthly=this
- * month) - what the operator app's checklist list screen reads. */
 async function listForMachine({ machineId, scheduleDate }) {
   if (!machineId) throw ApiError.badRequest('machineId is required');
   if (!scheduleDate) throw ApiError.badRequest('scheduleDate is required');
@@ -86,10 +76,6 @@ async function getOne({ templateId, machineId, scheduleDate }) {
   return checklistSubmissionRepository.findByTemplateMachinePeriod(templateId, machineId, periodKey);
 }
 
-/** Submits a checklist for a Template + Machine + Date - a sign-off record. Every mandatory
- * question must have a type-valid response; can only happen once per template/machine/period
- * (Daily=per date, Weekly=per ISO week, Monthly=per month) - the unique index on
- * checklist_submissions backs this up, checked here first for a clean error message. */
 async function submit({ templateId, machineId, scheduleDate, supervisorName, comments, responses }, req) {
   const template = await checklistTemplateRepository.findById(templateId);
   if (!template || !template.is_active) throw ApiError.notFound('Checklist template not found');

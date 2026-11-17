@@ -247,7 +247,7 @@ function parseScannedCoil(text) {
 // screen had. Order No/Priority, Item/Size, and Shift/Operator/Lot No each collapse into one
 // two-line cell (still all the same data, just grouped by how related it is) - the three
 // interactive cells (Production, Produced Qty, Coil Info) are untouched, they need the room.
-const PLAN_COLUMNS = ['Order', 'Customer', 'Item / Size', 'Shift / Operator / Lot', 'Qty', 'Production', 'Produced Qty', 'Coil Info'];
+const PLAN_COLUMNS = ['Order', 'Customer', 'Div', 'Item / Size', 'Shift / Operator / Lot', 'Qty', 'Production', 'Produced Qty', 'Coil Info'];
 
 function ProducedQtyCell({ row, disabled, disabledReason }) {
   const mutation = useUpdateProducedQty();
@@ -333,17 +333,22 @@ function CoilInfoDialog({ row, onClose }) {
     setScannerOpen(false);
   };
 
-  // Calls the external coil API for whatever's typed in Coil No. Only overwrites fields the API
-  // actually returned - anything it doesn't provide is left for the operator to enter manually.
+  // Calls the external coil API for whatever's typed in Coil No. The API is keyed by Division +
+  // Coil No (not Coil No alone), so this reuses the row's own Division - the same field the
+  // Machine Planning/Shift Plan tables already show. Only overwrites fields the API actually
+  // returned - anything it doesn't provide is left for the operator to enter manually.
   const handleGetInfo = () => {
-    if (!coilNo.trim()) return;
-    lookup.mutate(coilNo.trim(), {
-      onSuccess: (info) => {
-        if (info.grade != null) setGrade(String(info.grade));
-        if (info.coilSize != null) setCoilSize(String(info.coilSize));
-        if (info.coilWt != null) setCoilWt(String(info.coilWt));
-      },
-    });
+    if (!coilNo.trim() || !row.division) return;
+    lookup.mutate(
+      { coilNo: coilNo.trim(), div: row.division },
+      {
+        onSuccess: (info) => {
+          if (info.grade != null) setGrade(String(info.grade));
+          if (info.coilSize != null) setCoilSize(String(info.coilSize));
+          if (info.coilWt != null) setCoilWt(String(info.coilWt));
+        },
+      }
+    );
   };
 
   const save = async () => {
@@ -390,11 +395,16 @@ function CoilInfoDialog({ row, onClose }) {
             variant="outlined"
             startIcon={lookup.isPending ? <CircularProgress size={14} /> : <SearchIcon fontSize="small" />}
             onClick={handleGetInfo}
-            disabled={!coilNo.trim() || lookup.isPending}
+            disabled={!coilNo.trim() || !row.division || lookup.isPending}
             sx={{ alignSelf: 'flex-start' }}
           >
             Get Coil Info
           </Button>
+          {!row.division && (
+            <Alert severity="warning" sx={{ py: 0 }}>
+              This row has no Division set, so coil info can't be looked up automatically - enter details manually.
+            </Alert>
+          )}
           {lookup.isError && (
             <Alert severity="warning" sx={{ py: 0 }}>
               {lookup.error.response?.data?.message || 'Could not fetch coil info - enter details manually.'}
@@ -664,6 +674,7 @@ export default function ShiftPlan() {
                             )}
                           </TableCell>
                           <TableCell>{row.customer_name}</TableCell>
+                          <TableCell>{row.division || '—'}</TableCell>
                           <TableCell>
                             <Typography variant="body2" fontWeight={600}>
                               {row.item_code}

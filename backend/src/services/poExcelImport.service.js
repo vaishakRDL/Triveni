@@ -7,6 +7,7 @@ const { mkdirp } = require('mkdirp');
 const { withTransaction } = require('../config/database');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
+const env = require('../config/env');
 
 const excelColumnMappingRepository = require('../repositories/excelColumnMapping.repository');
 const poOrderRepository = require('../repositories/poOrder.repository');
@@ -23,24 +24,44 @@ const auditService = require('./audit.service');
 const STAGED_DIR = path.join(process.cwd(), 'uploads', 'staged');
 const INSERT_BATCH_SIZE = 500;
 
-// Excel imports are not tracked in the database at all - a "pending" import lives only as a
-// staged JSON file (validated rows + row-level errors) on disk between validate and confirm.
-// Nothing here persists an import record, so an abandoned validation (never confirmed) simply
-// leaves an orphaned file rather than a dangling DB row; nothing reads it again either way.
-
 function stagedPathFor(importId) {
-  // importId comes from req.params - reject anything that isn't the uuid we generated to
-  // avoid it being used as a path traversal payload.
   if (!/^[0-9a-f-]{36}$/i.test(importId)) throw ApiError.badRequest('Invalid import id');
   return path.join(STAGED_DIR, `po-${importId}.json`);
 }
 
-function readStaged(importId) {
+// Small in-memory cache of recently staged imports. An API import can stage thousands of rows,
+// and the review dialog pages through them one request at a time - re-reading and re-parsing the
+// whole staged JSON from disk on every page (synchronously, blocking the event loop) was the main
+// server-side cost. The file on disk stays the source of truth (survives restarts); this only
+// skips the re-read. Derived views ('all' merges valid + grouped invalid rows) are computed once
+// per import and memoised here too.
+const STAGED_CACHE_LIMIT = 20;
+const stagedCache = new Map(); // importId -> { staged, views: {} }
+
+function cacheStaged(importId, staged) {
+  stagedCache.delete(importId);
+  stagedCache.set(importId, { staged, views: {} });
+  while (stagedCache.size > STAGED_CACHE_LIMIT) stagedCache.delete(stagedCache.keys().next().value);
+  return stagedCache.get(importId);
+}
+
+async function readStagedEntry(importId) {
   const stagedPath = stagedPathFor(importId);
-  if (!fs.existsSync(stagedPath)) {
-    throw ApiError.notFound('This import was not found or has already been confirmed');
+  const cached = stagedCache.get(importId);
+  if (cached) return { stagedPath, entry: cached };
+  let text;
+  try {
+    text = await fs.promises.readFile(stagedPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') throw ApiError.notFound('This import was not found or has already been confirmed');
+    throw err;
   }
-  return { stagedPath, staged: JSON.parse(fs.readFileSync(stagedPath, 'utf8')) };
+  return { stagedPath, entry: cacheStaged(importId, JSON.parse(text)) };
+}
+
+async function readStaged(importId) {
+  const { stagedPath, entry } = await readStagedEntry(importId);
+  return { stagedPath, staged: entry.staged };
 }
 
 function cellValue(row, headerIndex, fieldKey, columnHeaderByField) {
@@ -54,10 +75,6 @@ function cellValue(row, headerIndex, fieldKey, columnHeaderByField) {
 
 const SUMMARY_ROW_LABELS = new Set(['total', 'target', 'grand total', 'target total']);
 
-// parseMachineWiseWorkbook's `raw` objects are keyed in camelCase (consumed that way everywhere
-// downstream, including the final validRows pushed to the DB) - this translates a mapping row's
-// snake_case field_key to the matching raw property, for the one place (the generic required-
-// field loop in validateExcel) that needs to look a field up by its DB-configured key.
 const RAW_KEY_BY_FIELD = {
   customer_name: 'customerName',
   item_code: 'itemCode',
@@ -69,11 +86,6 @@ const RAW_KEY_BY_FIELD = {
   do_date: 'doDateRaw',
 };
 
-/** The sheet's own section-title row, e.g. "PROCESS PLAN MACHINE WISE DAY SHIFT AS ON 12.08.26" -
- * merged across every column, so ExcelJS replicates the value into each cell on read, meaning any
- * column holds the full text. Extracts which shift period the rows below it belong to and the
- * date every row under it is scheduled on - this is the only source of schedule_date; a row's own
- * DO DATE column is a different, informational-only field (see parseMachineWiseWorkbook below). */
 function parseSectionTitle(text) {
   const str = String(text ?? '');
   const periodMatch = str.match(/\b(DAY|NIGHT)\s+SHIFT\b/i);
@@ -85,12 +97,6 @@ function parseSectionTitle(text) {
   };
 }
 
-/** Splits the sheet's combined "<machine> OP:<operator>" cell (actual separators seen in real
- * files: "OP:", "OP-", "OP :", or reversed as "<machine>:OP <operator>") into the two values the
- * rest of the app already has separate columns for. Falls back to treating the whole string as
- * the machine label (no operator) if "OP" never appears - e.g. a machine with no operator typed
- * in at all. Also collapses spaced-out hyphens ("CTL - 4" -> "CTL-4") since machine_code in the
- * Machines master never has them, and MySQL's ci collation means case doesn't need normalizing. */
 function splitMachineOperator(label) {
   const str = String(label ?? '').trim();
   if (!str) return { machineCode: null, operatorName: null };
@@ -101,16 +107,6 @@ function splitMachineOperator(label) {
   return { machineCode: machineCode || null, operatorName: operator || null };
 }
 
-/**
- * Parses the "Process Plan Machine Wise" workbook: every worksheet, every DAY SHIFT / NIGHT SHIFT
- * section in it (a file can hold several - one per day exported, or a day+night pair, or a long
- * history of both), machine-grouped rows where the machine/operator cell is only filled in on
- * some rows within a group (forward-filled here) and TOTAL/TARGET/GRAND TOTAL/TARGET TOTAL
- * summary rows (with live formulas, never real orders) are skipped rather than parsed as data.
- * Returns flat { rowNumber, sheetName, shiftPeriod, sectionDate, machineLabel, operatorName, raw }
- * records - validateExcel still does all the existence/required-field checking on these exactly
- * as it did on the old flat template's rows.
- */
 async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(filePath);
@@ -174,10 +170,6 @@ async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
         division: cellValue(row, headerIndex, 'division', columnHeaderByField),
         doDateRaw: cellValue(row, headerIndex, 'do_date', columnHeaderByField),
       };
-
-      // A machine-group row with nothing actually ordered (a machine that's idle that shift, kept
-      // in the sheet purely as a placeholder - either entirely blank, or just "NO ORDER" typed
-      // into the Customer cell) - nothing to import, and not an error either.
       const isNoOrderPlaceholder = normalizeHeader(raw.customerName) === 'no order' && !raw.itemCode && raw.quantity == null;
       const hasOrderData =
         !isNoOrderPlaceholder &&
@@ -188,7 +180,10 @@ async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
 
       totalRows += 1;
       parsedRows.push({
-        rowNumber,
+        // The physical Excel row number (title/header rows included) isn't what a planner means
+        // by "row 1" - they mean the first line item. Numbering sequentially from 1 here, across
+        // every section/sheet in the file, is what shows up as "Row No" on the Upload screen.
+        rowNumber: totalRows,
         sheetName: worksheet.name,
         shiftPeriod: section.shiftPeriod,
         sectionDate: section.sectionDate,
@@ -202,54 +197,143 @@ async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
   return { parsedRows, totalRows };
 }
 
-/**
- * Validation pipeline for the "Process Plan Machine Wise" Production Order template: machine
- * blocks (machine+operator parsed from one combined cell, forward-filled across rows that leave
- * it blank), one row per priority slot, grouped under DAY SHIFT / NIGHT SHIFT sections, with
- * TOTAL/TARGET/GRAND TOTAL rows skipped entirely - see parseMachineWiseWorkbook above for the
- * structural parsing. From here on this mirrors the old flat template's validation rules:
- * Customer and Item are each checked against their master table (Customers/Items, active rows
- * only) in one bulk lookup - a row naming a customer or item that isn't registered is a row-level
- * error (same tier as an invalid Qty or a missing required field: that one row is skipped and
- * listed in the error report, the rest of the file still imports) rather than failing the whole
- * upload, so one typo doesn't block every other valid row. Machine is the one exception: an
- * unrecognized Machine code fails the whole upload (see the unknownMachineRows check below)
- * rather than being reported as a soft per-row error - there's no sensible partial import when
- * the row's target machine doesn't exist. Every valid row resolves to a real machine, so it's
- * created already assigned (see confirmImport) instead of waiting for a later manual assignment.
- * Each row's schedule date is its section's "AS ON" date (its own DO DATE column is a separate,
- * informational-only field - see parseSectionTitle) - and its shift is resolved from DAY/NIGHT to
- * a real shift_id only at confirm time (auto-matched from Shift Master, see confirmImport).
- * Valid rows + row errors are staged to a JSON file keyed by a generated importId; nothing is
- * written to the database until confirmImport().
- */
 async function validateExcel(filePath, originalName) {
-  const importId = crypto.randomUUID();
-
   try {
     const mapping = await excelColumnMappingRepository.findActiveMapping('PRODUCTION_PLAN');
     if (!mapping.length) throw ApiError.internal('Excel column mapping is not configured');
 
     const columnHeaderByField = new Map(mapping.map((m) => [m.field_key, m.column_header]));
-    // machine_operator is validated by the parser itself (a row never reaches here without one -
-    // see parseMachineWiseWorkbook's forward-fill/skip logic), so it's excluded from this generic
-    // per-row required-field loop to avoid checking a field name (`machine_operator`) the parsed
-    // row shape doesn't actually have under `raw`.
     const requiredFields = mapping.filter((m) => m.is_required && m.field_key !== 'machine_operator').map((m) => m.field_key);
 
     const { parsedRows, totalRows } = await parseMachineWiseWorkbook(filePath, columnHeaderByField);
 
+    return await validateAndStage(parsedRows, totalRows, columnHeaderByField, requiredFields, {
+      sourceLabel: originalName,
+      noRowsMessage:
+        'No "PROCESS PLAN MACHINE WISE ... SHIFT AS ON ..." section was found, or it had no order rows - check this is the right file/sheet.',
+    });
+  } finally {
+    fs.unlink(filePath, () => {});
+  }
+}
+
+/** Reads one field off an external API row, tolerating whatever casing/naming convention that
+ * API happens to use - same tolerance coilLookup.service.js#pick applies, since the external
+ * Production Plan API's exact response shape isn't nailed down ahead of time either. */
+function pick(obj, keys) {
+  for (const key of keys) {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== '') return obj[key];
+  }
+  return null;
+}
+
+/** Maps one external-API row into the same { rowNumber, sheetName, shiftPeriod, sectionDate,
+ * machineLabel, operatorName, raw } shape parseMachineWiseWorkbook() produces from an Excel file,
+ * so both sources can run through the exact same validateAndStage() below. Unlike the Excel
+ * format, the external API already returns one flat row per order (no machine/operator label to
+ * split, no section title to detect). The API has no concept of shift at all - shiftPeriod is
+ * left null here and resolved later, from the shift the user picks at confirm time
+ * (confirmImport's shiftIdForPeriod falls back to that explicit shiftId whenever a row's own
+ * shiftPeriod is null). coilNo, UniqueID and LineId are part of the real response but aren't
+ * mapped to anything - there's no lot_no (or other) equivalent for coilNo, and the other two are
+ * just the source system's own bookkeeping ids. */
+function mapExternalRowToParsedRow(row, index, date) {
+  return {
+    rowNumber: index + 1,
+    sheetName: 'External API',
+    shiftPeriod: null,
+    sectionDate: date,
+    machineLabel: pick(row, ['machine', 'Machine', 'machineCode', 'machine_code']),
+    operatorName: pick(row, ['operatorName', 'operator_name', 'operator', 'Operator']),
+    raw: {
+      priority: pick(row, ['priority', 'Priority']),
+      customerName: pick(row, ['customer', 'Customer', 'customerName', 'customer_name']),
+      itemCode: pick(row, ['item', 'Item', 'itemCode', 'item_code']),
+      size: pick(row, ['size', 'Size']),
+      quantity: pick(row, ['quantity', 'qty', 'Quantity']),
+      remarks: pick(row, ['remarks', 'Remarks']),
+      lotNo: pick(row, ['lotNo', 'lot_no', 'LotNo']),
+      division: pick(row, ['division', 'Division']),
+      doDateRaw: pick(row, ['doDate', 'do_date', 'DoDate']),
+      sourceOrderNo: pick(row, ['orderNo', 'OrderNo', 'order_no']),
+    },
+  };
+}
+
+/**
+ * Calls the external "Schedule Details API" (GET {PRODUCTION_PLAN_API_URL}?date=YYYY-MM-DD) as
+ * an alternative to uploading an Excel file - same validate-then-confirm flow either way, this
+ * just supplies the "parsedRows" differently. The API only takes a date (it has no concept of
+ * shift - the user picks that at confirm time) and returns { success, message, Details: [...] },
+ * one flat object per order line; also accepts a plain array or { data/rows/result } for
+ * tolerance, same as before. Sends a static bearer token when PRODUCTION_PLAN_API_TOKEN is set.
+ */
+async function fetchExternalPlan({ date }) {
+  if (!env.productionPlanApi.url) {
+    throw ApiError.badRequest('External Production Plan API is not configured. Use Excel upload instead.');
+  }
+
+  const url = new URL(env.productionPlanApi.url);
+  url.searchParams.set('date', date);
+
+  const headers = { Accept: 'application/json' };
+  if (env.productionPlanApi.token) {
+    headers.Authorization = `Bearer ${env.productionPlanApi.token}`;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), env.productionPlanApi.timeoutMs);
+
+  let response;
+  try {
+    response = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw ApiError.internal('External Production Plan API timed out.');
+    logger.error('External Production Plan API request failed', { error: err.message });
+    throw ApiError.internal('Could not reach the external Production Plan API.');
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!response.ok) {
+    logger.error('External Production Plan API returned an error status', { status: response.status });
+    throw ApiError.internal(`External Production Plan API returned an error (${response.status}).`);
+  }
+
+  const body = await response.json();
+  const rawRows = Array.isArray(body)
+    ? body
+    : Array.isArray(body?.Details)
+      ? body.Details
+      : Array.isArray(body?.data)
+        ? body.data
+        : Array.isArray(body?.rows)
+          ? body.rows
+          : Array.isArray(body?.result)
+            ? body.result
+            : null;
+  if (rawRows === null) throw ApiError.internal('External Production Plan API returned an unexpected response format.');
+
+  const mapping = await excelColumnMappingRepository.findActiveMapping('PRODUCTION_PLAN');
+  if (!mapping.length) throw ApiError.internal('Excel column mapping is not configured');
+  const columnHeaderByField = new Map(mapping.map((m) => [m.field_key, m.column_header]));
+  const requiredFields = mapping.filter((m) => m.is_required && m.field_key !== 'machine_operator').map((m) => m.field_key);
+
+  const parsedRows = rawRows.map((row, i) => mapExternalRowToParsedRow(row, i, date));
+
+  return validateAndStage(parsedRows, parsedRows.length, columnHeaderByField, requiredFields, {
+    sourceLabel: `External API (${date})`,
+    noRowsMessage: `The external Production Plan API returned no rows for ${date}.`,
+  });
+}
+
+async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requiredFields, { sourceLabel, noRowsMessage }) {
+  const importId = crypto.randomUUID();
+
+  try {
     if (!totalRows) {
-      const errors = [
-        {
-          row_no: 1,
-          column_name: null,
-          error_message:
-            'No "PROCESS PLAN MACHINE WISE ... SHIFT AS ON ..." section was found, or it had no order rows - check this is the right file/sheet.',
-          raw_data: null,
-        },
-      ];
-      await stageResult(importId, { fileName: originalName, validRows: [], errors });
+      const errors = [{ row_no: 1, column_name: null, error_message: noRowsMessage, raw_data: null }];
+      await stageResult(importId, { fileName: sourceLabel, validRows: [], errors });
       return { importId, status: 'ValidationFailed', totalRows: 0, validRows: 0, invalidRows: 1 };
     }
 
@@ -264,12 +348,23 @@ async function validateExcel(filePath, originalName) {
 
     const machineMap = await machineRepository.findCodesMap([...machineCodes]);
 
-    const unknownMachineRows = parsedRows
-      .filter(({ machineLabel }) => machineLabel && !machineMap.has(machineLabel))
-      .map(({ rowNumber, sheetName, machineLabel }) => `${sheetName} row ${rowNumber} ("${machineLabel}")`);
-    if (unknownMachineRows.length) {
+    // Grouped by machine code (not one entry per row) and capped - with thousands of API rows, a
+    // single unknown machine used to produce a multi-thousand-entry error message.
+    const unknownMachines = new Map(); // machineLabel -> { count, firstRow }
+    for (const { rowNumber, sheetName, machineLabel } of parsedRows) {
+      if (!machineLabel || machineMap.has(machineLabel)) continue;
+      const entry = unknownMachines.get(machineLabel);
+      if (entry) entry.count += 1;
+      else unknownMachines.set(machineLabel, { count: 1, firstRow: `${sheetName} row ${rowNumber}` });
+    }
+    if (unknownMachines.size) {
+      const MAX_LISTED = 10;
+      const listed = [...unknownMachines.entries()]
+        .slice(0, MAX_LISTED)
+        .map(([code, { count, firstRow }]) => `"${code}" (${count} row${count === 1 ? '' : 's'}, first at ${firstRow})`);
+      const more = unknownMachines.size > MAX_LISTED ? ` and ${unknownMachines.size - MAX_LISTED} more` : '';
       throw ApiError.badRequest(
-        `Unknown machine code(s): ${[...new Set(unknownMachineRows)].join(', ')}. Add the machine in Machine Master or correct the Excel, then re-upload.`
+        `Unknown machine code(s): ${listed.join(', ')}${more}. Add the machine in Machine Master or correct the source data, then try again.`
       );
     }
 
@@ -281,6 +376,13 @@ async function validateExcel(filePath, originalName) {
 
     for (const { rowNumber, sheetName, shiftPeriod, sectionDate, machineLabel, operatorName, raw } of parsedRows) {
       const rowErrors = [];
+
+      if (!machineLabel) {
+        // Always true for an Excel row (parseMachineWiseWorkbook never emits one without a
+        // forward-filled machine label) - only reachable from the external-API path, where a row
+        // can simply omit its machine field.
+        rowErrors.push({ rowNo: rowNumber, columnName: columnHeaderByField.get('machine_operator') || 'Machine', message: 'Machine code is required' });
+      }
 
       for (const field of requiredFields) {
         const v = raw[RAW_KEY_BY_FIELD[field] ?? field];
@@ -340,22 +442,16 @@ async function validateExcel(filePath, originalName) {
         quantity,
         sourceRowNo: rowNumber,
         shiftPeriod,
-        // The schedule date is always the sheet's own section date ("AS ON 12.08.26") - DO DATE is
-        // a different thing (kept below, informational only) and never drives scheduling.
         scheduleDate: sectionDate,
         doDate: parseFlexibleDate(raw.doDateRaw),
-        sourceOrderNo: null,
+        sourceOrderNo: raw.sourceOrderNo ? String(raw.sourceOrderNo).trim() : null,
       });
     }
 
-    await stageResult(importId, { fileName: originalName, validRows, errors });
+    await stageResult(importId, { fileName: sourceLabel, validRows, errors });
 
     const status = validRows.length > 0 ? 'Validated' : 'ValidationFailed';
-    // Lets the upload screen pre-fill Schedule Date/Shift from the file itself (its first row's
-    // own section - "AS ON <date>" and DAY/NIGHT) instead of defaulting to today/blank, so what's
-    // shown before confirming matches what every row will actually get. Still just a starting
-    // point the planner can change - confirmImport resolves each row's real date/shift itself
-    // regardless of what ends up selected here (see its own shiftIdForPeriod/scheduleDate logic).
+
     const firstRow = validRows[0];
     const defaultShift = firstRow?.shiftPeriod ? await shiftRepository.findByPeriodDescription(firstRow.shiftPeriod.toLowerCase()) : null;
     return {
@@ -370,25 +466,74 @@ async function validateExcel(filePath, originalName) {
       defaultShiftName: defaultShift?.shift_name ?? null,
     };
   } catch (err) {
-    logger.error('Production order Excel validation failed', { error: err.message, importId });
+    logger.error('Production order import validation failed', { error: err.message, importId, sourceLabel });
     throw err;
-  } finally {
-    fs.unlink(filePath, () => {});
   }
 }
 
 async function stageResult(importId, payload) {
   await mkdirp(STAGED_DIR);
-  fs.writeFileSync(stagedPathFor(importId), JSON.stringify(payload));
+  await fs.promises.writeFile(stagedPathFor(importId), JSON.stringify(payload));
+  cacheStaged(importId, payload);
 }
 
 async function getImportErrors(importId) {
-  const { staged } = readStaged(importId);
+  const { staged } = await readStaged(importId);
   return staged.errors || [];
 }
 
+const ROW_VIEWS = ['all', 'valid', 'invalid'];
+const MAX_ROWS_PAGE_SIZE = 500;
+
+/** Builds (once per import, then memoised in the staged cache) the full row list behind one
+ * Total/Valid/Invalid KPI card. 'all' merges valid rows with invalid rows grouped by row number
+ * (one entry per source row, all of that row's messages together), sorted by row number. */
+function buildRowView(entry, view) {
+  if (entry.views[view]) return entry.views[view];
+  const { validRows = [], errors = [] } = entry.staged;
+  let rows;
+  if (view === 'valid') {
+    rows = validRows;
+  } else if (view === 'invalid') {
+    rows = errors;
+  } else {
+    const groups = new Map();
+    for (const e of errors) {
+      let g = groups.get(e.row_no);
+      if (!g) {
+        g = { rowNo: e.row_no, status: 'Invalid', row: e.raw_data, messages: [] };
+        groups.set(e.row_no, g);
+      }
+      g.messages.push(e.error_message);
+    }
+    rows = [...validRows.map((r) => ({ rowNo: r.sourceRowNo, status: 'Valid', row: r })), ...groups.values()].sort(
+      (a, b) => (a.rowNo ?? 0) - (b.rowNo ?? 0)
+    );
+  }
+  entry.views[view] = rows;
+  return rows;
+}
+
+/** One page of the rows behind a Total/Valid/Invalid KPI card on the Upload Production Order
+ * screen. Paged server-side so an import with thousands of rows (typical for the external API)
+ * never ships - or renders - the whole set at once. */
+async function getImportRows(importId, { view = 'all', page = 1, pageSize = 50 } = {}) {
+  if (!ROW_VIEWS.includes(view)) throw ApiError.badRequest(`view must be one of: ${ROW_VIEWS.join(', ')}`);
+  const size = Math.min(Math.max(parseInt(pageSize, 10) || 50, 1), MAX_ROWS_PAGE_SIZE);
+  const { entry } = await readStagedEntry(importId);
+  const all = buildRowView(entry, view);
+  const total = all.length;
+  const lastPage = Math.max(Math.ceil(total / size), 1);
+  const current = Math.min(Math.max(parseInt(page, 10) || 1, 1), lastPage);
+  return {
+    rows: all.slice((current - 1) * size, current * size),
+    meta: { page: current, pageSize: size, total },
+    hasErrors: (entry.staged.errors || []).length > 0,
+  };
+}
+
 async function buildErrorWorkbookBuffer(importId) {
-  const { staged } = readStaged(importId);
+  const { staged } = await readStaged(importId);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Errors');
   sheet.columns = [
@@ -403,43 +548,54 @@ async function buildErrorWorkbookBuffer(importId) {
   return workbook.xlsx.writeBuffer();
 }
 
-/** Builds an example .xlsx matching the "Process Plan Machine Wise" structure the parser expects:
- * a section title (merged across the row, "PROCESS PLAN MACHINE WISE DAY SHIFT AS ON <today>"),
- * the header row driven by excel_column_mappings (so it always matches whatever headers are
- * actually configured there), one example machine with two priority rows, and the TOTAL/TARGET
- * rows every machine block ends with - so a planner filling this in sees the whole shape, not
- * just a flat header row. */
+/**
+ * "S No" and "PER %" are decorative-only columns required by the paper form this template
+ * mirrors - the parser (parseMachineWiseWorkbook) looks up columns by header text per mapped
+ * field, so an extra unmapped header is simply never read, wherever it sits in the row. They're
+ * not in excel_column_mappings (nothing to validate or store), so they're spliced into the
+ * template's column list here rather than becoming real fields.
+ */
+function buildTemplateColumnSlots(mapping) {
+  const slots = [{ kind: 'static', columnHeader: 'S No', width: 8, example: 1 }];
+  for (const m of mapping) {
+    slots.push({ kind: 'field', ...m, columnHeader: m.column_header, width: m.field_key === 'customer_name' ? 24 : 18 });
+    if (m.field_key === 'remarks') {
+      slots.push({ kind: 'static', columnHeader: 'PER %', width: 10, example: null });
+    }
+  }
+  return slots;
+}
+
 async function buildTemplateWorkbookBuffer() {
   const mapping = await excelColumnMappingRepository.findActiveMapping('PRODUCTION_PLAN');
-  const columnCount = mapping.length;
+  const slots = buildTemplateColumnSlots(mapping);
+  const columnCount = slots.length;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Process Plan');
-  sheet.columns = mapping.map((m) => ({ width: m.field_key === 'customer_name' ? 24 : 18 }));
+  sheet.columns = slots.map((s) => ({ width: s.width }));
 
   const titleRow = sheet.addRow([`PROCESS PLAN MACHINE WISE DAY SHIFT AS ON ${dayjs().format('DD.MM.YY')}`]);
   sheet.mergeCells(titleRow.number, 1, titleRow.number, columnCount);
   titleRow.font = { bold: true };
 
-  const headerRow = sheet.addRow(mapping.map((m) => m.column_header));
+  const headerRow = sheet.addRow(slots.map((s) => s.columnHeader));
   headerRow.font = { bold: true };
 
-  const sizeColIndex = mapping.findIndex((m) => m.field_key === 'size') + 1;
-  const byField = (values) => mapping.map((m) => values[m.field_key] ?? null);
+  const exampleByField = {
+    machine_operator: 'SLITTING-1 OP:EXAMPLE',
+    priority: 'P1',
+    customer_name: 'Example Customer',
+    item_code: 'CR',
+    size: '1.2X1250XC',
+    quantity: 5,
+    remarks: '',
+    lot_no: 'L-100',
+    division: 'SSD',
+    do_date: dayjs().format('DD-MM-YY'),
+  };
+  sheet.addRow(slots.map((s) => (s.kind === 'static' ? s.example : (exampleByField[s.field_key] ?? null))));
 
-  sheet.addRow(
-    byField({
-      machine_operator: 'SLITTING-1 OP:EXAMPLE',
-      priority: 'P1',
-      customer_name: 'Example Customer',
-      item_code: 'CR',
-      size: '1.2X1250XC',
-      quantity: 5,
-      remarks: '',
-      lot_no: 'L-100',
-      division: 'SSD',
-      do_date: dayjs().format('DD-MM-YY'),
-    })
-  );
+  const sizeColIndex = slots.findIndex((s) => s.field_key === 'size') + 1;
   const totalRow = {};
   totalRow[sizeColIndex] = 'TOTAL';
   const targetRow = {};
@@ -450,26 +606,11 @@ async function buildTemplateWorkbookBuffer() {
   return workbook.xlsx.writeBuffer();
 }
 
-/**
- * Confirms a previously validated import: creates one Production_Order (master), auto-generating
- * Order No and priority (previous priority + 1). Each row's DAY SHIFT / NIGHT SHIFT section is
- * resolved to a real shift automatically via shiftRepository.findByPeriodDescription (whichever
- * active shift has "Day"/"Night" in its own Description, set once in Shift Master - see migration
- * 050) - shiftId here is only a fallback for a row whose period has no matching description yet,
- * not applied to every row. Each row keeps its own schedule date resolved at validate time (its
- * section's "AS ON" date, never its DO DATE cell - see parseSectionTitle) - orderDate here is
- * only the parent Production_Order's own record-keeping date, not applied to the rows. Every
- * valid row becomes a Machine_Planning detail row already assigned to the machine its Excel row
- * named - the order's
- * status is recomputed immediately, no manual assignment step needed for rows that did resolve a
- * schedule date and shift (see poOrderRepository.recomputeStatus). The staged file is deleted once
- * the order is created - there is no lasting database record of the import itself.
- */
 async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
   if (!orderDate) throw ApiError.badRequest('Order Date is required');
   if (shiftId && !(await shiftRepository.findById(shiftId))) throw ApiError.badRequest('Invalid shift');
 
-  const { stagedPath, staged } = readStaged(importId);
+  const { stagedPath, staged } = await readStaged(importId);
   const validRows = staged.validRows;
   if (!validRows.length) throw ApiError.badRequest('There are no valid rows to import');
 
@@ -502,18 +643,11 @@ async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
       const batch = validRows.slice(i, i + INSERT_BATCH_SIZE).map((r) => ({
         ...r,
         orderId: order.id,
-        // r.scheduleDate was already resolved per row in validateExcel to its section's "AS ON"
-        // date - a row whose section had no parseable date simply stays unscheduled, same as any
-        // other row with no Schedule Date/Shift (see machine_planning.schedule_date being
-        // nullable, and poDetailRepository.findUnassigned).
         shiftId: shiftIdForPeriod(r.shiftPeriod),
       }));
       await poDetailRepository.bulkInsert(batch, connection);
     }
 
-    // Keep the Items master in sync with what's actually being produced - one row per unique
-    // (Item, Size) combination seen in this upload, skipping any combination that already exists
-    // rather than creating a duplicate (see item.repository.js#ensureExist).
     const itemsSeen = new Map();
     for (const r of validRows) {
       const key = JSON.stringify([r.itemCode, r.size || '']);
@@ -521,8 +655,6 @@ async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
     }
     await itemRepository.ensureExist([...itemsSeen.values()], connection);
 
-    // Every row was created with its machine already resolved, so the order is fully planned -
-    // flip its status from the default "Imported" to reflect that immediately.
     await poOrderRepository.recomputeStatus(order.id, connection);
 
     return poOrderRepository.findById(order.id, connection);
@@ -536,9 +668,18 @@ async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
     remarks: `Imported from ${staged.fileName}`,
   });
 
+  stagedCache.delete(importId);
   fs.unlink(stagedPath, () => {});
 
   return result;
 }
 
-module.exports = { validateExcel, confirmImport, getImportErrors, buildErrorWorkbookBuffer, buildTemplateWorkbookBuffer };
+module.exports = {
+  validateExcel,
+  fetchExternalPlan,
+  confirmImport,
+  getImportErrors,
+  getImportRows,
+  buildErrorWorkbookBuffer,
+  buildTemplateWorkbookBuffer,
+};

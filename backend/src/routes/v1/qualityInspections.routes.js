@@ -13,7 +13,7 @@ const {
 
 router.use(authenticate);
 
-router.get('/pending', requirePermission(PERMISSIONS.QUALITY_VIEW), controller.listPending);
+router.get('/pending', requirePermission(PERMISSIONS.QUALITY_VIEW), controller.listPendingQueue);
 router.get('/', requirePermission(PERMISSIONS.QUALITY_VIEW), controller.list);
 router.get('/:id', requirePermission(PERMISSIONS.QUALITY_VIEW), controller.getById);
 router.get('/:id/pdf', requirePermission(PERMISSIONS.QUALITY_VIEW), controller.downloadPdf);

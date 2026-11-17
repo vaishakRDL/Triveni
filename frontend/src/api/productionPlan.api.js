@@ -11,11 +11,21 @@ export const uploadExcel = (file, onUploadProgress) => {
     .then((r) => r.data.data);
 };
 
+export const fetchExternalPlan = (date) =>
+  axiosClient.post('/production-plans/fetch-external', { date }).then((r) => r.data.data);
+
 export const confirmImport = (importId, orderDate, shiftId) =>
   axiosClient.post(`/production-plans/imports/${importId}/confirm`, { orderDate, shiftId }).then((r) => r.data.data);
 
 export const getImportErrors = (importId) =>
   axiosClient.get(`/production-plans/imports/${importId}/errors`).then((r) => r.data.data);
+
+// One page of a staged import's rows - view: 'all' | 'valid' | 'invalid'. Returns
+// { rows, hasErrors, meta: { page, pageSize, total } }.
+export const getImportRows = (importId, { view, page, pageSize }) =>
+  axiosClient
+    .get(`/production-plans/imports/${importId}/rows`, { params: { view, page, pageSize } })
+    .then((r) => ({ ...r.data.data, meta: r.data.meta }));
 
 export const downloadImportErrors = async (importId) => {
   const response = await axiosClient.get(`/production-plans/imports/${importId}/errors/download`, {

@@ -300,7 +300,8 @@ async function generateInspectionExcel(inspectionId, res) {
     qualityInspectionRepository.findDefects(inspection.id, inspection.attempt_no),
     qualityInspectionRepository.findMachinePlanningRow(inspection.machine_planning_id),
   ]);
-  const template = await qualityReportTemplateRepository.resolveTemplate(inspection.machine_id, 'INSPECTION_REPORT');
+  const reportType = inspection.stage === 'FPI' ? 'FPI_REPORT' : 'INSPECTION_REPORT';
+  const template = await qualityReportTemplateRepository.resolveTemplate(inspection.machine_id, reportType);
   if (!template) throw ApiError.badRequest('No Quality Report template is configured');
   const layout = template.layout_json;
   const ctx = { inspection, lot, parameterResults };

@@ -145,6 +145,7 @@ export default function InspectionPlanBuilder() {
   const [customer, setCustomer] = useState(null);
   const [customerSearch, setCustomerSearch] = useState('');
   const [itemCode, setItemCode] = useState('');
+  // Not user-selectable - kept only so editing a legacy plan round-trips its stored type.
   const [inspectionType, setInspectionType] = useState('FINAL');
   const [sampleSize, setSampleSize] = useState(1);
   const [parameters, setParameters] = useState([emptyParameter()]);
@@ -297,18 +298,9 @@ export default function InspectionPlanBuilder() {
                   ))}
                 </TextField>
               </Stack>
+              {/* No Inspection Type picker - one plan is used for both First Piece (FPI) and
+                  Last Piece (LPI) inspections of this customer + item. */}
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  select
-                  label="Inspection Type"
-                  value={inspectionType}
-                  onChange={(e) => setInspectionType(e.target.value)}
-                  sx={{ minWidth: 200 }}
-                >
-                  <MenuItem value="INCOMING">Incoming</MenuItem>
-                  <MenuItem value="IN_PROCESS">In-Process</MenuItem>
-                  <MenuItem value="FINAL">Final</MenuItem>
-                </TextField>
                 <TextField
                   label="Sample Size"
                   type="number"
