@@ -30,6 +30,19 @@ export default function QrScannerDialog({ open, onClose, onScan }) {
     setError('');
 
     async function start() {
+      // Camera access is only exposed by the browser on a secure context (https:// or
+      // localhost). Opened over plain http:// via a LAN IP (e.g. http://192.168.x.x:5180, which
+      // is how this dev server is normally reached from shop-floor devices),
+      // navigator.mediaDevices is undefined entirely - nothing to do with permissions or whether
+      // a webcam is actually plugged in.
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError(
+          window.isSecureContext
+            ? 'Camera access is not supported in this browser.'
+            : 'Camera access requires a secure connection (HTTPS). This page was opened over plain HTTP, so the browser blocks camera access entirely - serve this app over HTTPS (or open it via localhost) to use the scanner.'
+        );
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         if (cancelled) {
@@ -43,7 +56,15 @@ export default function QrScannerDialog({ open, onClose, onScan }) {
         }
         tick();
       } catch (err) {
-        setError('Could not access the camera - check permissions and try again.');
+        if (err.name === 'NotAllowedError') {
+          setError('Camera permission was denied - allow camera access for this site in your browser settings and try again.');
+        } else if (err.name === 'NotFoundError') {
+          setError('No camera was found on this device.');
+        } else if (err.name === 'NotReadableError') {
+          setError('The camera is already in use by another application.');
+        } else {
+          setError(`Could not access the camera (${err.name || err.message || 'unknown error'}).`);
+        }
       }
     }
 

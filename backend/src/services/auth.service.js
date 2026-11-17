@@ -72,21 +72,13 @@ async function refresh(refreshToken) {
   }
   const user = await userRepository.findByEmail((await userRepository.findById(payload.id))?.email);
   if (!user || user.status !== 'Active') throw ApiError.unauthorized('Account not available');
-  // A password reset (or any future password change) must retroactively invalidate every
-  // refresh token issued before it - otherwise a session started before the reset could just
-  // keep minting fresh access tokens forever, defeating the point of resetting the password.
-  // `<=` (not `<`): a JWT's `iat` only has 1-second resolution, so a token issued in the very
-  // same wall-clock second as the change is treated as stale too - the safe side of that tie.
+  
   if (user.password_changed_at && payload.iat * 1000 <= new Date(user.password_changed_at).getTime()) {
     throw ApiError.unauthorized('Your password was changed - please sign in again');
   }
   const permissions = await userRepository.getPermissionCodesForRole(user.role_id);
   const accessToken = signAccessToken(user, permissions);
-  // Returning the refreshed user alongside the token - not just the token - lets the frontend
-  // update its own cached permissions/role on every silent refresh (see axiosClient.js), instead
-  // of only the backend's per-request check (middleware/auth.js) knowing a role/permission change
-  // happened until the next full login. Same fields login() returns, so both call sites can share
-  // one "apply this user to the session" path client-side.
+ 
   return {
     accessToken,
     user: {
@@ -107,14 +99,6 @@ async function me(userId) {
   return { ...user, permissions };
 }
 
-/**
- * Step-up re-authentication: confirms the already-logged-in user's own password again, for
- * screens sensitive enough that a valid session shouldn't be sufficient on its own (e.g. someone
- * walking up to an admin's already-unlocked screen) - see systemSetting routes/System
- * Configuration screen. Not a login - issues no tokens, just a yes/no on "this really is you,
- * password-wise, right now." findByEmail (not findById) since it's the only user lookup that
- * returns password_hash - same reasoning as login() using it.
- */
 async function verifyPassword(email, password, req) {
   const user = await userRepository.findByEmail(email);
   if (!user) throw ApiError.unauthorized('Incorrect password');
@@ -126,16 +110,6 @@ async function verifyPassword(email, password, req) {
   return { verified: true };
 }
 
-/**
- * Always resolves with the same generic message regardless of whether the email matched a real,
- * active account - so this endpoint can't be used to enumerate registered emails. The real work
- * (token issuance + email) only happens when it does match.
- *
- * In non-production, the raw reset link is also returned in the response - there's no guarantee
- * SMTP is configured in a dev environment, and a console-logged link (see mailer.service.js) is
- * still awkward to click from a browser, so handing it back directly is the practical dev-mode
- * equivalent of "check your inbox." Production never leaks it outside the actual email.
- */
 async function forgotPassword(email, req) {
   const genericResult = { message: 'If an account exists for that email, a password reset link has been sent.' };
 

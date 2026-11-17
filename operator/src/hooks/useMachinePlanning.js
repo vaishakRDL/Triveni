@@ -94,5 +94,5 @@ export function useUpdateCoilInfo() {
 /** Looks up coil details from the external coil API by coil number. This is a lookup, not a
  * write, so it's a mutation only because it's user-triggered on click rather than automatic. */
 export function useLookupCoilInfo() {
-  return useMutation({ mutationFn: (coilNo) => lookupCoilInfo(coilNo) });
+  return useMutation({ mutationFn: ({ coilNo, div }) => lookupCoilInfo(coilNo, div) });
 }

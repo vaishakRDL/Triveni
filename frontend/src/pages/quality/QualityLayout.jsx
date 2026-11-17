@@ -4,7 +4,8 @@ import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import PageHeader from '../../components/common/PageHeader';
-import PendingInspections from './PendingInspections';
+import InspectionQueue from './InspectionQueue';
+import ObservationsList from './ObservationsList';
 import InspectionList from './InspectionList';
 import CapaTracker from './CapaTracker';
 
@@ -12,8 +13,16 @@ import CapaTracker from './CapaTracker';
 // mounted without navigating away. Inspection Plans / Defect Catalog (the configuration/master
 // data side of Quality) live under /configuration instead, alongside Checklist Templates and
 // Downtime Reasons - this page is only the day-to-day operational screens.
+//
+// "Inspection" is the single consolidated tab for the pending work queue (First Piece / Last
+// Piece / Observation all selectable per row - see InspectionQueue.jsx) - it replaced what used
+// to be separate "Pending FPI"/"Pending LPI" tabs. "Observation" is where a raised Observation
+// is tracked through its own Open/In Progress/Resolved/Closed lifecycle (same
+// ObservationsList.jsx component as before, just relabeled - "in-process" is the backend's
+// legacy inspection_type value, but the user-facing name for this concept is "Observation").
 const TABS = [
-  { value: 'pending', label: 'Pending Inspections', Component: PendingInspections },
+  { value: 'inspection', label: 'Inspection', Component: InspectionQueue },
+  { value: 'observation', label: 'Observation', Component: ObservationsList },
   { value: 'inspections', label: 'All Inspections', Component: InspectionList },
   { value: 'capa', label: 'CAPA Tracker', Component: CapaTracker },
 ];
@@ -27,7 +36,11 @@ export default function QualityLayout() {
 
   return (
     <Box>
-      <PageHeader icon={<FactCheckIcon />} title="Quality" subtitle="Inspect completed lots before they're released to inventory" />
+      <PageHeader
+        icon={<FactCheckIcon />}
+        title="Quality"
+        subtitle="First Piece, Observations and Last Piece Inspection before a lot is released to inventory"
+      />
 
       <Tabs
         value={activeTab}

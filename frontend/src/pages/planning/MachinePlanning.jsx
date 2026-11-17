@@ -28,6 +28,7 @@ const PLAN_COLUMNS = [
   { key: 'order_no', label: 'Order No', render: (row) => row.source_order_no || row.order_no },
   { key: 'priority', label: 'Priority' },
   { key: 'customer_name', label: 'Customer' },
+  { key: 'division', label: 'Div', render: (row) => row.division || '—' },
   { key: 'item_code', label: 'Item' },
   { key: 'size', label: 'Size' },
   { key: 'shift_name', label: 'Shift' },

@@ -14,8 +14,13 @@ const auditService = require('./audit.service');
 // REWORK_REQUIRED and the terminal states must go through reopenForRework/are locked entirely.
 const EDITABLE_STATUSES = new Set(['UNDER_INSPECTION', 'HOLD']);
 
-async function listPendingLots() {
-  return qualityInspectionRepository.findPendingLots();
+async function listPendingInspectionQueue(query) {
+  const { page, pageSize } = parsePagination(query);
+  const [{ rows, total }, counts] = await Promise.all([
+    qualityInspectionRepository.findPendingInspectionQueue({ search: query.search, page, pageSize }),
+    qualityInspectionRepository.countPendingInspections(),
+  ]);
+  return { rows, meta: buildMeta({ page, pageSize, total }), counts };
 }
 
 async function assembleDetail(inspection) {
@@ -38,6 +43,7 @@ async function list(query) {
   const { page, pageSize } = parsePagination(query);
   const { rows, total } = await qualityInspectionRepository.findAll({
     status: query.status,
+    stage: query.stage,
     machineId: query.machineId,
     itemCode: query.itemCode,
     customerName: query.customerName,
@@ -50,33 +56,46 @@ async function list(query) {
   return { rows, meta: buildMeta({ page, pageSize, total }) };
 }
 
+// LPI keeps using 'FINAL' exactly as the single stage did before this was ever a choice; FPI
+// gets its own tier so an Inspection Plan can define different first-piece parameters/tolerances.
+const STAGE_DEFAULT_INSPECTION_TYPE = { FPI: 'FPI', LPI: 'FINAL' };
+
 /**
- * Opens a fresh Quality Inspection Report for a completed lot (produced_qty >= quantity).
- * One report ever exists per machine_planning row (enforced by a UNIQUE key) - once it exists,
- * further inspection passes go through reopenForRework, not another call here. Everything on
- * the header is a snapshot taken right now, so later edits to the source machine_planning row
- * never rewrite this report's history.
+ * Opens a fresh Quality Inspection Report for one stage (FPI or LPI) of a lot. One report ever
+ * exists per (machine_planning row, stage) (enforced by a UNIQUE key) - once it exists, further
+ * inspection passes for that same stage go through reopenForRework, not another call here. The
+ * two stages are otherwise fully independent: a lot can have an open/closed FPI and an open/
+ * closed LPI at the same time. Everything on the header is a snapshot taken right now, so later
+ * edits to the source machine_planning row never rewrite this report's history.
  */
-async function startInspection(machinePlanningId, { inspectionType = 'FINAL' } = {}, req) {
+async function startInspection(machinePlanningId, stage, { inspectionType } = {}, req) {
+  if (!['FPI', 'LPI'].includes(stage)) throw ApiError.badRequest('stage must be FPI or LPI');
+
   const lot = await qualityInspectionRepository.findMachinePlanningRow(machinePlanningId);
   if (!lot) throw ApiError.notFound('Machine planning row not found');
   if (!lot.machine_id) throw ApiError.badRequest('This lot has no machine assigned yet');
-  if (Number(lot.produced_qty) < Number(lot.quantity)) {
+
+  if (stage === 'LPI' && Number(lot.produced_qty) < Number(lot.quantity)) {
     throw ApiError.badRequest('This lot is not yet fully produced');
   }
+  if (stage === 'FPI' && !lot.production_start_at) {
+    throw ApiError.badRequest('This lot has not started production yet');
+  }
 
-  const existing = await qualityInspectionRepository.findByMachinePlanningId(machinePlanningId);
+  const existing = await qualityInspectionRepository.findByMachinePlanningIdAndStage(machinePlanningId, stage);
   if (existing) {
     throw ApiError.conflict(
-      `This lot already has inspection ${existing.inspection_no} (${existing.status}) - reopen it instead of starting a new one`
+      `This lot already has a ${stage} inspection ${existing.inspection_no} (${existing.status}) - reopen it instead of starting a new one`
     );
   }
+
+  const resolvedType = inspectionType || STAGE_DEFAULT_INSPECTION_TYPE[stage];
 
   // Best-effort resolution of this lot's free-text customer_name to a Customers master row, purely
   // to find the customer+item-specific Inspection Plan tier - see
   // customer.repository.js#findByName and qualityInspectionPlan.repository.js#findMatchingPlan.
   const customer = await customerRepository.findByName(lot.customer_name);
-  const plan = await qualityInspectionPlanRepository.findMatchingPlan(customer?.id, lot.item_code, inspectionType);
+  const plan = await qualityInspectionPlanRepository.findMatchingPlan(customer?.id, lot.item_code, resolvedType);
 
   const inspectionId = await withTransaction(async (connection) => {
     const inspectionNo = await generateInspectionNo(connection);
@@ -84,6 +103,7 @@ async function startInspection(machinePlanningId, { inspectionType = 'FINAL' } =
       {
         inspectionNo,
         machinePlanningId,
+        stage,
         // The line item's own Order No, typed per row in the uploaded Excel file
         // (mp.source_order_no) - falls back to the parent production_order.order_no (lot.order_no,
         // from findMachinePlanningRow's join) only for lots imported before that column existed.
@@ -102,7 +122,7 @@ async function startInspection(machinePlanningId, { inspectionType = 'FINAL' } =
         coilSize: lot.coil_size,
         coilWt: lot.coil_wt,
         inspectionPlanId: plan?.id,
-        inspectionType,
+        inspectionType: resolvedType,
         sampleSize: plan?.sample_size ?? 1,
         inspectionDatetime: new Date(),
         inspectorId: req.user?.id,
@@ -203,7 +223,11 @@ async function recordDecision(inspectionId, data, req) {
   const accepted = Number(data.quantityAccepted || 0);
   const rework = Number(data.quantityRework || 0);
   const rejected = Number(data.quantityRejected || 0);
-  const produced = Number(inspection.quantity_produced);
+  // An FPI report snapshots produced_qty at the moment FPI was started - often 0, since FPI
+  // fires right after setup, before the bulk run. What's actually being measured there is the
+  // plan's sample size (default 1), not the lot's eventual full quantity. LPI is unaffected -
+  // quantity_produced there is always the lot's real final produced_qty, same as before.
+  const produced = inspection.stage === 'FPI' ? Number(inspection.sample_size || 1) : Number(inspection.quantity_produced);
   if (accepted + rework + rejected > produced) {
     throw ApiError.badRequest('Quantity accepted + rework + rejected cannot exceed quantity produced');
   }
@@ -286,6 +310,9 @@ async function reopenForRework(inspectionId, req) {
 async function releaseToInventory(inspectionId, req) {
   const inspection = await qualityInspectionRepository.findById(inspectionId);
   if (!inspection) throw ApiError.notFound('Quality inspection not found');
+  if (inspection.stage !== 'LPI') {
+    throw ApiError.badRequest('Only a Last Piece Inspection can be released to inventory');
+  }
   if (!['APPROVED', 'APPROVED_WITH_DEVIATION', 'PARTIALLY_ACCEPTED'].includes(inspection.status)) {
     throw ApiError.badRequest('Only an Approved, Approved with Deviation, or Partially Accepted inspection can be released to inventory');
   }
@@ -311,7 +338,7 @@ async function releaseToInventory(inspectionId, req) {
 }
 
 module.exports = {
-  listPendingLots,
+  listPendingInspectionQueue,
   getById,
   list,
   startInspection,

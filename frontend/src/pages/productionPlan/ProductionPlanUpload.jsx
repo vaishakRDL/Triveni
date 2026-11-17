@@ -16,15 +16,12 @@ import Stepper from '@mui/material/Stepper';
 import Step from '@mui/material/Step';
 import StepLabel from '@mui/material/StepLabel';
 import InputAdornment from '@mui/material/InputAdornment';
-import Table from '@mui/material/Table';
-import TableHead from '@mui/material/TableHead';
-import TableBody from '@mui/material/TableBody';
-import TableRow from '@mui/material/TableRow';
-import TableCell from '@mui/material/TableCell';
 import DownloadIcon from '@mui/icons-material/Download';
 import DescriptionIcon from '@mui/icons-material/Description';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import CloseIcon from '@mui/icons-material/Close';
+import CloudSyncIcon from '@mui/icons-material/CloudSync';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
@@ -32,53 +29,75 @@ import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import AutorenewIcon from '@mui/icons-material/Autorenew';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
-import FactCheckIcon from '@mui/icons-material/FactCheck';
-import EventAvailableIcon from '@mui/icons-material/EventAvailable';
-import RuleIcon from '@mui/icons-material/Rule';
+import InputIcon from '@mui/icons-material/Input';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import IconButton from '@mui/material/IconButton';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
 import PageHeader from '../../components/common/PageHeader';
 import ExcelUpload from '../../components/common/ExcelUpload';
 import KpiCard from '../../components/common/KpiCard';
-import { useUploadExcel, useConfirmImport } from '../../hooks/useProductionPlans';
+import DataTable from '../../components/common/DataTable';
+import SectionTitle from '../../components/common/SectionTitle';
+import { useUploadExcel, useFetchExternalPlan, useConfirmImport, useImportRows } from '../../hooks/useProductionPlans';
 import { useShiftSummary } from '../../hooks/useMachinePlanning';
 import * as productionPlanApi from '../../api/productionPlan.api';
 
-const STEPS = ['Upload File', 'Validate', 'Schedule & Confirm'];
-const MAX_UPLOAD_MB = 25;
+const STEPS = ['Fetch Plan', 'Review & Validate', 'Schedule Plan'];
+
+// How far down the sidebar sticks while scrolling - clears the fixed app header (see layout
+// shell) plus a little breathing room, so it doesn't start out pinned flush under it.
+const SIDEBAR_STICKY_TOP = 88;
+
+// Roomier than DataTable's default dense cell padding - this table is the whole point of the
+// modal it's shown in, not a compact list squeezed under other page content, so it gets more
+// breathing room between columns and rows.
+const ROW_TABLE_SX = {
+  '& .MuiTableCell-root': { px: 2.5, py: 1.5 },
+  '& .MuiTableHead-root .MuiTableCell-root': { py: 1.75 },
+};
+
+// Column definitions are static - defined once at module level rather than rebuilt every render.
+const VALID_ROW_COLUMNS = [
+  { key: 'sourceRowNo', label: 'Row No' },
+  { key: 'machineCode', label: 'Machine' },
+  { key: 'operatorName', label: 'Operator', render: (r) => r.operatorName || '—' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'customerName', label: 'Customer' },
+  { key: 'itemCode', label: 'Item' },
+  { key: 'size', label: 'Size' },
+  { key: 'quantity', label: 'Qty' },
+  { key: 'lotNo', label: 'Lot No' },
+  { key: 'division', label: 'Division' },
+  { key: 'scheduleDate', label: 'Schedule Date' },
+  { key: 'doDate', label: 'DO Date', render: (r) => r.doDate || '—' },
+];
+
+const INVALID_ROW_COLUMNS = [
+  { key: 'row_no', label: 'Row No' },
+  { key: 'raw_data', label: 'Sheet', render: (e) => e.raw_data?.sheetName || '—' },
+  { key: 'column_name', label: 'Column' },
+  { key: 'error_message', label: 'Error' },
+];
+
+const ALL_ROW_BASE_COLUMNS = [
+  { key: 'rowNo', label: 'Row No' },
+  { key: 'status', label: 'Status', render: (r) => <Chip size="small" label={r.status} color={r.status === 'Valid' ? 'success' : 'error'} variant="outlined" /> },
+  { key: 'customerName', label: 'Customer', render: (r) => r.row?.customerName || '—' },
+  { key: 'machineCode', label: 'Machine', render: (r) => r.row?.machineCode || '—' },
+  { key: 'itemCode', label: 'Item', render: (r) => r.row?.itemCode || '—' },
+  { key: 'size', label: 'Size', render: (r) => r.row?.size || '—' },
+  { key: 'quantity', label: 'Qty', render: (r) => r.row?.quantity ?? '—' },
+  { key: 'lotNo', label: 'Lot No', render: (r) => r.row?.lotNo || '—' },
+];
+const ALL_ROW_ERROR_COLUMN = { key: 'error', label: 'Error', render: (r) => r.messages?.join('; ') || '—' };
 
 function formatBytes(bytes) {
   if (!bytes) return '0 KB';
   const kb = bytes / 1024;
   return kb < 1024 ? `${kb.toFixed(1)} KB` : `${(kb / 1024).toFixed(1)} MB`;
-}
-
-function HowItWorksStep({ icon, color, title, description }) {
-  return (
-    <Stack direction="row" spacing={1.5}>
-      <Box
-        sx={{
-          width: 32,
-          height: 32,
-          borderRadius: '50%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          bgcolor: (theme) => alpha(theme.palette[color].main, 0.15),
-          color: `${color}.main`,
-          flexShrink: 0,
-        }}
-      >
-        {icon}
-      </Box>
-      <Box>
-        <Typography variant="body2" fontWeight={700}>
-          {title}
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          {description}
-        </Typography>
-      </Box>
-    </Stack>
-  );
 }
 
 function SummaryRow({ label, value, chip }) {
@@ -98,47 +117,159 @@ function SummaryRow({ label, value, chip }) {
   );
 }
 
+// Replaces a plain ToggleButtonGroup with two clickable tiles - same role (pick 'file' vs 'api'),
+// but carries a description and reads as a real choice instead of a skinny segmented control.
+function SourceOptionCard({ active, icon, title, description, onClick }) {
+  return (
+    <Paper
+      variant="outlined"
+      onClick={onClick}
+      sx={{
+        flex: 1,
+        p: 2.25,
+        cursor: 'pointer',
+        borderColor: active ? 'primary.main' : 'divider',
+        borderWidth: active ? 2 : 1,
+        bgcolor: (theme) => (active ? alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.18 : 0.06) : 'transparent'),
+        transition: 'border-color 0.15s ease, background-color 0.15s ease',
+        '&:hover': {
+          borderColor: 'primary.main',
+          bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.14 : 0.045),
+        },
+      }}
+    >
+      <Stack direction="row" spacing={1.5} alignItems="center">
+        <Box
+          sx={{
+            width: 38,
+            height: 38,
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            bgcolor: active ? 'primary.main' : 'action.selected',
+            color: active ? 'primary.contrastText' : 'text.secondary',
+            flexShrink: 0,
+            transition: 'background-color 0.15s ease, color 0.15s ease',
+          }}
+        >
+          {icon}
+        </Box>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle2" fontWeight={700} noWrap>
+            {title}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {description}
+          </Typography>
+        </Box>
+      </Stack>
+    </Paper>
+  );
+}
+
 export default function ProductionPlanUpload() {
   const navigate = useNavigate();
   const uploadMutation = useUploadExcel();
+  const apiFetchMutation = useFetchExternalPlan();
   const confirmMutation = useConfirmImport();
   const { data: shiftOptions } = useShiftSummary();
+  const [source, setSource] = useState('file'); // 'file' | 'api' - which Step 1 is active
   const [progress, setProgress] = useState(null);
-  const [errorRows, setErrorRows] = useState(null);
+  const [activeView, setActiveView] = useState(null); // null | 'all' | 'valid' | 'invalid' - which KPI card is open
+  // The dialog's rows are paged server-side (an API import can be thousands of rows) - only the
+  // current page is ever fetched or rendered.
+  const [rowsPage, setRowsPage] = useState(1);
+  const [rowsPageSize, setRowsPageSize] = useState(50);
   const [orderDate, setOrderDate] = useState(dayjs().format('YYYY-MM-DD'));
   const [shiftId, setShiftId] = useState('');
   const [fileMeta, setFileMeta] = useState(null);
+  const [apiFetchParams, setApiFetchParams] = useState({ date: dayjs().format('YYYY-MM-DD') });
+  const [apiFetchedFor, setApiFetchedFor] = useState(null);
+
+  const applyDefaults = (fetched) => {
+    // Pre-fill Schedule Date/Shift from the source's own data (the Excel file's first row, or the
+    // date+shift the external API was asked for) instead of leaving today's date/no shift as the
+    // default - still just a starting point, editable below before confirming.
+    if (fetched.defaultScheduleDate) setOrderDate(fetched.defaultScheduleDate);
+    if (fetched.defaultShiftId) setShiftId(String(fetched.defaultShiftId));
+  };
+
+  const resetRowsView = () => {
+    setActiveView(null);
+    setRowsPage(1);
+  };
 
   const handleFileSelected = async (file) => {
-    setErrorRows(null);
+    resetRowsView();
     uploadMutation.reset();
     setFileMeta({ name: file.name, size: file.size });
     const uploaded = await uploadMutation.mutateAsync({
       file,
       onUploadProgress: (evt) => setProgress(Math.round((evt.loaded * 100) / evt.total)),
     });
-    // Pre-fill Schedule Date/Shift from the file's own first row (its section's "AS ON" date and
-    // DAY/NIGHT, auto-matched to a real shift server-side) instead of leaving today's date/no
-    // shift as the default - still just a starting point, editable below before confirming.
-    if (uploaded.defaultScheduleDate) setOrderDate(uploaded.defaultScheduleDate);
-    if (uploaded.defaultShiftId) setShiftId(String(uploaded.defaultShiftId));
+    applyDefaults(uploaded);
   };
 
   const changeFile = () => {
     setFileMeta(null);
     uploadMutation.reset();
-    setErrorRows(null);
+    resetRowsView();
     setOrderDate(dayjs().format('YYYY-MM-DD'));
     setShiftId('');
   };
 
-  const result = uploadMutation.data;
-
-  const loadErrorRows = async () => {
-    if (!result) return;
-    const rows = await productionPlanApi.getImportErrors(result.importId);
-    setErrorRows(rows);
+  const handleFetchFromApi = async () => {
+    resetRowsView();
+    apiFetchMutation.reset();
+    const fetched = await apiFetchMutation.mutateAsync(apiFetchParams);
+    setApiFetchedFor({ ...apiFetchParams });
+    applyDefaults(fetched);
   };
+
+  const fetchAgain = () => {
+    apiFetchMutation.reset();
+    setApiFetchedFor(null);
+    resetRowsView();
+    setOrderDate(dayjs().format('YYYY-MM-DD'));
+    setShiftId('');
+  };
+
+  const changeSource = (next) => {
+    if (!next || next === source) return;
+    setSource(next);
+    resetRowsView();
+    setOrderDate(dayjs().format('YYYY-MM-DD'));
+    setShiftId('');
+    setFileMeta(null);
+    uploadMutation.reset();
+    setApiFetchedFor(null);
+    apiFetchMutation.reset();
+  };
+
+  const activeMutation = source === 'file' ? uploadMutation : apiFetchMutation;
+  const result = activeMutation.data;
+
+  // Clicking a KPI card a second time closes it; clicking a different one swaps the view (back to
+  // page 1). Each page is fetched on demand and cached per import/view/page by react-query.
+  const toggleView = (view) => {
+    setRowsPage(1);
+    setActiveView((current) => (current === view ? null : view));
+  };
+
+  const { data: rowsData, isLoading: rowsLoading, isFetching: rowsFetching } = useImportRows(result?.importId, {
+    view: activeView,
+    page: rowsPage,
+    pageSize: rowsPageSize,
+  });
+  const rowsTotal = rowsData?.meta?.total ?? 0;
+
+  const ALL_ROW_COLUMNS = [
+    ...ALL_ROW_BASE_COLUMNS,
+    // Only shown when the import actually has invalid rows - with Machine broken out as its own
+    // column, this is purely for the error message, so a clean import doesn't need it.
+    ...(rowsData?.hasErrors ? [ALL_ROW_ERROR_COLUMN] : []),
+  ];
 
   const handleConfirm = async () => {
     const order = await confirmMutation.mutateAsync({
@@ -152,217 +283,314 @@ export default function ProductionPlanUpload() {
   const activeStep = !result ? 0 : result.validRows > 0 ? 2 : 1;
   const selectedShift = shiftOptions?.find((s) => String(s.shiftId) === String(shiftId));
   const selectedShiftName = selectedShift ? `${selectedShift.shiftName}${selectedShift.description ? ` (${selectedShift.description})` : ''}` : null;
+  const canSchedule = result && result.validRows > 0;
 
   return (
     <Box>
       <PageHeader
         title="Upload Production Order"
-        subtitle="Bring a new plan onto the shop floor in three steps"
+        subtitle="Import a production plan from an Excel file or an external API"
         onBack={() => navigate('/production-plans')}
         actions={
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => productionPlanApi.downloadTemplate()}>
-            Download Template
-          </Button>
+          source === 'file' && (
+            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => productionPlanApi.downloadTemplate()}>
+              Download Template
+            </Button>
+          )
         }
       />
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(280px, 1fr)' }, gap: 3, alignItems: 'start' }}>
-        {/* Main column */}
-        <Stack spacing={3} sx={{ minWidth: 0 }}>
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            <Stepper activeStep={activeStep} alternativeLabel>
-              {STEPS.map((label) => (
-                <Step key={label}>
-                  <StepLabel>{label}</StepLabel>
-                </Step>
-              ))}
-            </Stepper>
-          </Paper>
+      <Stack spacing={3}>
+        <Paper
+          variant="outlined"
+          sx={{
+            p: { xs: 2, sm: 3 },
+            background: (theme) =>
+              `linear-gradient(135deg, ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.05)} 0%, transparent 55%)`,
+          }}
+        >
+          <Stepper activeStep={activeStep} alternativeLabel>
+            {STEPS.map((label) => (
+              <Step key={label}>
+                <StepLabel>{label}</StepLabel>
+              </Step>
+            ))}
+          </Stepper>
+        </Paper>
 
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            {!fileMeta ? (
-              <>
-                <ExcelUpload onFileSelected={handleFileSelected} uploading={uploadMutation.isPending} progress={progress} compact />
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-                  Not sure of the format? Use the Download Template button above first.
-                </Typography>
-              </>
-            ) : (
-              <Stack direction="row" spacing={1.5} alignItems="center">
-                <Box
-                  sx={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: 'success.main',
-                    color: 'success.contrastText',
-                    flexShrink: 0,
-                  }}
-                >
-                  <InsertDriveFileIcon fontSize="small" />
-                </Box>
-                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={700} noWrap>
-                    {fileMeta.name}
-                  </Typography>
-                  <Typography variant="caption" color={uploadMutation.isError ? 'error.main' : 'success.main'}>
-                    {uploadMutation.isPending
-                      ? 'Uploading...'
-                      : uploadMutation.isError
-                        ? 'Upload failed'
-                        : '✓ Uploaded successfully'}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                    {formatBytes(fileMeta.size)} · Uploaded just now
-                  </Typography>
-                </Box>
-                <Button size="small" variant="outlined" startIcon={<AutorenewIcon />} onClick={changeFile} disabled={uploadMutation.isPending}>
-                  Change File
-                </Button>
-              </Stack>
-            )}
-          </Paper>
-
-          {uploadMutation.isError && (
-            <Alert severity="error">{uploadMutation.error.response?.data?.message || 'Upload failed'}</Alert>
-          )}
-
-          {result && (
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, alignItems: 'flex-start' }}>
+          {/* Main column: pick a source, see the results */}
+          <Stack spacing={3} sx={{ flex: '1 1 0%', minWidth: 0, width: '100%' }}>
             <Paper variant="outlined" sx={{ p: 3 }}>
-              {result.invalidRows === 0 ? (
-                <Alert
-                  icon={<CheckCircleIcon fontSize="inherit" />}
-                  severity="success"
-                  sx={{ mb: 3, '& .MuiAlert-message': { width: '100%' } }}
-                >
-                  <Typography variant="body2" fontWeight={700}>
-                    Validation Complete
-                  </Typography>
-                  <Typography variant="body2">
-                    {result.validRows} row{result.validRows === 1 ? '' : 's'} {result.validRows === 1 ? 'is' : 'are'} ready for scheduling. No
-                    errors were found.
-                  </Typography>
-                </Alert>
-              ) : (
-                <Alert severity="warning" sx={{ mb: 3 }}>
-                  <Typography variant="body2" fontWeight={700}>
-                    Validation Issues Found
-                  </Typography>
-                  <Typography variant="body2">
-                    {result.invalidRows} row{result.invalidRows === 1 ? '' : 's'} need attention before you can continue
-                    {result.validRows > 0 ? ` - the other ${result.validRows} can still be imported.` : '.'}
-                  </Typography>
-                </Alert>
-              )}
+              <SectionTitle icon={<InputIcon fontSize="small" />} title="Choose Data Source" subtitle="Upload a workbook or pull today's plan straight from the API" />
 
-              <Typography variant="subtitle2" fontWeight={700} color="text.secondary" sx={{ mb: 1.5 }}>
-                VALIDATION SUMMARY
-              </Typography>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: result.invalidRows > 0 ? 2 : 0 }}>
-                <KpiCard
-                  icon={<DescriptionIcon fontSize="small" />}
-                  color="info"
-                  label="Total Rows"
-                  value={result.totalRows}
-                  caption="All rows in the file"
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
+                <SourceOptionCard
+                  active={source === 'file'}
+                  icon={<UploadFileIcon fontSize="small" />}
+                  title="Import from Excel"
+                  description="Upload a process-plan workbook (.xlsx)"
+                  onClick={() => changeSource('file')}
                 />
-                <KpiCard
-                  icon={<CheckCircleIcon fontSize="small" />}
-                  color="success"
-                  label="Valid Rows"
-                  value={result.validRows}
-                  caption="Ready to import"
-                />
-                <KpiCard
-                  icon={<ErrorOutlineIcon fontSize="small" />}
-                  color="error"
-                  label="Invalid Rows"
-                  value={result.invalidRows}
-                  caption="Errors found"
+                <SourceOptionCard
+                  active={source === 'api'}
+                  icon={<CloudSyncIcon fontSize="small" />}
+                  title="Import from API"
+                  description="Fetch a day's plan from the external system"
+                  onClick={() => changeSource('api')}
                 />
               </Stack>
 
-              {result.invalidRows > 0 && (
-                <Box sx={{ mb: 1 }}>
-                  <Button startIcon={<DownloadIcon />} onClick={() => productionPlanApi.downloadImportErrors(result.importId)}>
-                    Download Error Report
-                  </Button>
-                  <Button onClick={loadErrorRows} sx={{ ml: 1 }}>
-                    View Errors Inline
-                  </Button>
-                </Box>
-              )}
+              <Divider sx={{ mb: 3 }} />
 
-              {errorRows && (
-                <Box sx={{ maxHeight: 300, overflow: 'auto', mb: 2, borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
-                  <Table
+              {source === 'file' ? (
+                !fileMeta ? (
+                  <ExcelUpload onFileSelected={handleFileSelected} uploading={uploadMutation.isPending} progress={progress} compact />
+                ) : (
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <Box
+                      sx={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: '10px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        bgcolor: 'success.main',
+                        color: 'success.contrastText',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <InsertDriveFileIcon fontSize="small" />
+                    </Box>
+                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={700} noWrap>
+                        {fileMeta.name}
+                      </Typography>
+                      <Typography variant="caption" color={uploadMutation.isError ? 'error.main' : 'success.main'}>
+                        {uploadMutation.isPending
+                          ? 'Uploading...'
+                          : uploadMutation.isError
+                            ? 'Upload failed'
+                            : '✓ Uploaded successfully'}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        {formatBytes(fileMeta.size)} · Uploaded just now
+                      </Typography>
+                    </Box>
+                    <Button size="small" variant="outlined" startIcon={<AutorenewIcon />} onClick={changeFile} disabled={uploadMutation.isPending}>
+                      Change File
+                    </Button>
+                  </Stack>
+                )
+              ) : !apiFetchedFor ? (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="Date"
+                    type="date"
                     size="small"
+                    InputLabelProps={{ shrink: true }}
+                    value={apiFetchParams.date}
+                    onChange={(e) => setApiFetchParams((p) => ({ ...p, date: e.target.value }))}
+                    sx={{ width: { xs: '100%', sm: 220 } }}
+                  />
+                  <Button
+                    variant="contained"
+                    startIcon={<CloudSyncIcon />}
+                    onClick={handleFetchFromApi}
+                    disabled={apiFetchMutation.isPending || !apiFetchParams.date}
+                  >
+                    {apiFetchMutation.isPending ? 'Fetching...' : 'Fetch Plan'}
+                  </Button>
+                </Stack>
+              ) : (
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <Box
                     sx={{
-                      '& .MuiTableCell-root': { border: '1px solid', borderColor: 'divider' },
-                      '& .MuiTableHead-root .MuiTableCell-root': { fontWeight: 700, bgcolor: 'action.hover' },
+                      width: 40,
+                      height: 40,
+                      borderRadius: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      bgcolor: 'success.main',
+                      color: 'success.contrastText',
+                      flexShrink: 0,
                     }}
                   >
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Sheet</TableCell>
-                        <TableCell>Row</TableCell>
-                        <TableCell>Column</TableCell>
-                        <TableCell>Error</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {errorRows.map((e, i) => (
-                        <TableRow key={i}>
-                          <TableCell>{e.raw_data?.sheetName || '—'}</TableCell>
-                          <TableCell>{e.row_no}</TableCell>
-                          <TableCell>{e.column_name}</TableCell>
-                          <TableCell>{e.error_message}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </Box>
-              )}
-
-              {result.validRows > 0 && (
-                <>
-                  <Divider sx={{ my: 3 }} />
-
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-                    <PlaylistAddCheckIcon color="primary" fontSize="small" />
-                    <Typography variant="subtitle1" fontWeight={700}>
-                      Schedule
+                    <CloudSyncIcon fontSize="small" />
+                  </Box>
+                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                    <Typography variant="body2" fontWeight={700} noWrap>
+                      {dayjs(apiFetchedFor.date).format('DD MMM YYYY')}
                     </Typography>
-                  </Stack>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Each row already carries its own machine, priority and date from the file. Its Day
-                    Shift / Night Shift section auto-matches a shift whose Description (set in Shift
-                    Master) says "Day" or "Night" - pick a Shift below only as a fallback for rows whose
-                    section has no match yet.
+                    <Typography variant="caption" color={apiFetchMutation.isError ? 'error.main' : 'success.main'}>
+                      {apiFetchMutation.isPending ? 'Fetching...' : apiFetchMutation.isError ? 'Fetch failed' : '✓ Fetched successfully'}
+                    </Typography>
+                  </Box>
+                  <Button size="small" variant="outlined" startIcon={<AutorenewIcon />} onClick={fetchAgain} disabled={apiFetchMutation.isPending}>
+                    Fetch Again
+                  </Button>
+                </Stack>
+              )}
+            </Paper>
+
+            {activeMutation.isError && (
+              <Alert severity="error">{activeMutation.error.response?.data?.message || (source === 'file' ? 'Upload failed' : 'Fetch failed')}</Alert>
+            )}
+
+            {result && (
+              <Paper variant="outlined" sx={{ p: 3 }}>
+                <SectionTitle
+                  icon={<AssignmentTurnedInIcon fontSize="small" />}
+                  title="Validation Summary"
+                  subtitle="Click a tile below to inspect its rows"
+                />
+
+                {result.invalidRows === 0 ? (
+                  <Alert icon={<CheckCircleIcon fontSize="inherit" />} severity="success" sx={{ mb: 3 }}>
+                    {result.validRows} row{result.validRows === 1 ? '' : 's'} ready for scheduling.
+                  </Alert>
+                ) : (
+                  <Alert severity="warning" sx={{ mb: 3 }}>
+                    {result.invalidRows} row{result.invalidRows === 1 ? '' : 's'} need attention
+                    {result.validRows > 0 ? ` - the other ${result.validRows} can still be imported.` : '.'}
+                  </Alert>
+                )}
+
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <KpiCard
+                    icon={<DescriptionIcon fontSize="small" />}
+                    color="info"
+                    label="Total Rows"
+                    value={result.totalRows}
+                    caption="All rows in the file"
+                    onClick={() => toggleView('all')}
+                    selected={activeView === 'all'}
+                  />
+                  <KpiCard
+                    icon={<CheckCircleIcon fontSize="small" />}
+                    color="success"
+                    label="Valid Rows"
+                    value={result.validRows}
+                    caption="Ready to import"
+                    onClick={() => toggleView('valid')}
+                    selected={activeView === 'valid'}
+                  />
+                  <KpiCard
+                    icon={<ErrorOutlineIcon fontSize="small" />}
+                    color="error"
+                    label="Invalid Rows"
+                    value={result.invalidRows}
+                    caption="Errors found"
+                    onClick={() => toggleView('invalid')}
+                    selected={activeView === 'invalid'}
+                  />
+                </Stack>
+
+                <Dialog
+                  open={!!activeView}
+                  onClose={() => setActiveView(null)}
+                  maxWidth="lg"
+                  fullWidth
+                  // Stronger than the app-wide "modest" backdrop (theme.js) - this dialog is the
+                  // whole point of the interaction (reviewing import rows), so the page behind it
+                  // should read as clearly out-of-focus rather than just faintly tinted.
+                  slotProps={{ backdrop: { sx: { backgroundColor: alpha('#0F172A', 0.75) } } }}
+                  // This MUI version's Dialog has no paper slot (only Modal's root/backdrop are
+                  // slots) - PaperProps is the only way to reach the Paper element directly. Capped
+                  // below the viewport (not just MUI's default calc(100% - 64px)) so the dialog
+                  // never grows tall enough to run under the fixed header or off the bottom of the
+                  // screen - a long row list scrolls inside DialogContent below instead.
+                  PaperProps={{ sx: { maxHeight: 'calc(100vh - 160px)', display: 'flex', flexDirection: 'column' } }}
+                >
+                  <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 3, py: 2.5, flexShrink: 0 }}>
+                    <Box>
+                      <Typography variant="h6" fontWeight={700} component="div">
+                        {activeView === 'all' ? 'All Rows' : activeView === 'valid' ? 'Valid Rows' : 'Invalid Rows'}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {activeView === 'all'
+                          ? `${rowsTotal} row${rowsTotal === 1 ? '' : 's'}`
+                          : activeView === 'valid'
+                            ? `${rowsTotal} row${rowsTotal === 1 ? '' : 's'} ready to import`
+                            : `${rowsTotal} issue${rowsTotal === 1 ? '' : 's'} to fix`}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      {activeView === 'invalid' && result.invalidRows > 0 && (
+                        <Button size="small" startIcon={<DownloadIcon />} onClick={() => productionPlanApi.downloadImportErrors(result.importId)}>
+                          Download Error Report
+                        </Button>
+                      )}
+                      <IconButton size="small" onClick={() => setActiveView(null)}>
+                        <CloseIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                  </DialogTitle>
+                  <DialogContent
+                    dividers
+                    sx={{
+                      p: 3,
+                      overflowY: 'auto',
+                      bgcolor: (theme) => (theme.palette.mode === 'dark' ? alpha(theme.palette.common.white, 0.03) : 'grey.50'),
+                    }}
+                  >
+                    {activeView && (
+                      <Box sx={{ opacity: rowsFetching && !rowsLoading ? 0.6 : 1, transition: 'opacity 0.15s ease' }}>
+                        <DataTable
+                          columns={activeView === 'all' ? ALL_ROW_COLUMNS : activeView === 'valid' ? VALID_ROW_COLUMNS : INVALID_ROW_COLUMNS}
+                          rows={rowsData?.rows}
+                          loading={rowsLoading}
+                          emptyMessage={activeView === 'all' ? 'No rows' : activeView === 'valid' ? 'No valid rows' : 'No errors'}
+                          tableSx={ROW_TABLE_SX}
+                          meta={rowsData?.meta}
+                          onPageChange={setRowsPage}
+                          onPageSizeChange={(size) => {
+                            setRowsPageSize(size);
+                            setRowsPage(1);
+                          }}
+                        />
+                      </Box>
+                    )}
+                  </DialogContent>
+                </Dialog>
+              </Paper>
+            )}
+          </Stack>
+
+          {/* Sidebar: stays visible while scrolling through the results above, since scheduling
+              and confirming is the one action this whole screen is building up to. */}
+          <Box sx={{ width: { xs: '100%', md: 360 }, flexShrink: 0 }}>
+            <Box sx={{ position: { md: 'sticky' }, top: { md: SIDEBAR_STICKY_TOP } }}>
+              {canSchedule ? (
+                <Paper variant="outlined" sx={{ p: 3 }}>
+                  <SectionTitle icon={<PlaylistAddCheckIcon fontSize="small" />} title="Schedule & Confirm" />
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+                    {source === 'api'
+                      ? 'The API does not return a shift - select the Shift these rows belong to before importing.'
+                      : 'Date and Shift are matched automatically from each row - set them below only as a fallback.'}
                   </Typography>
 
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
+                  <Stack spacing={2} sx={{ mb: 3 }}>
                     <TextField
                       label="Schedule Date"
                       type="date"
                       size="small"
+                      fullWidth
                       InputLabelProps={{ shrink: true }}
                       value={orderDate}
                       onChange={(e) => setOrderDate(e.target.value)}
                       InputProps={{ startAdornment: <InputAdornment position="start"><CalendarMonthIcon fontSize="small" color="action" /></InputAdornment> }}
-                      sx={{ width: { xs: '100%', sm: 220 } }}
                     />
                     <TextField
                       select
                       label="Shift"
                       size="small"
+                      fullWidth
                       value={shiftId}
                       onChange={(e) => setShiftId(e.target.value)}
                       InputProps={{ startAdornment: <InputAdornment position="start"><AccessTimeIcon fontSize="small" color="action" /></InputAdornment> }}
-                      sx={{ width: { xs: '100%', sm: 220 } }}
                     >
                       <MenuItem value="">
                         <em>None - leave unmatched rows unscheduled</em>
@@ -377,7 +605,7 @@ export default function ProductionPlanUpload() {
                   </Stack>
 
                   <Typography variant="subtitle2" fontWeight={700} color="text.secondary" sx={{ mb: 0.5 }}>
-                    IMPORT SUMMARY
+                    Import Summary
                   </Typography>
                   <Paper variant="outlined" sx={{ px: 2, py: 0.5, mb: 3, bgcolor: 'action.hover' }}>
                     <SummaryRow label="Rows to Import" value={result.validRows} />
@@ -385,12 +613,6 @@ export default function ProductionPlanUpload() {
                     <SummaryRow label="Schedule Date" value={dayjs(orderDate).format('DD MMM YYYY')} />
                     <Divider />
                     <SummaryRow label="Shift" value={selectedShiftName || 'None'} />
-                    <Divider />
-                    <SummaryRow label="Day/Night Shift" value="Auto-matched from Shift Master" chip />
-                    <Divider />
-                    <SummaryRow label="Row Schedule Dates" value="From each section's AS ON date" chip />
-                    <Divider />
-                    <SummaryRow label="Row Priority" value="From Template" chip />
                     <Divider />
                     <SummaryRow label="Order No" value="Auto-generated" chip />
                   </Paper>
@@ -406,79 +628,30 @@ export default function ProductionPlanUpload() {
                     size="large"
                     fullWidth
                     startIcon={<RocketLaunchIcon />}
-                    disabled={!orderDate || confirmMutation.isPending}
+                    disabled={!orderDate || (source === 'api' && !shiftId) || confirmMutation.isPending}
                     onClick={handleConfirm}
                     sx={{ py: 1.5 }}
                   >
-                    <Box>
-                      <Typography variant="body1" fontWeight={700} sx={{ lineHeight: 1.3 }}>
-                        {confirmMutation.isPending ? 'Importing...' : `Import & Schedule ${result.validRows} Row${result.validRows === 1 ? '' : 's'}`}
-                      </Typography>
-                      <Typography variant="caption" sx={{ opacity: 0.85 }}>
-                        This will create 1 production order with {result.validRows} valid row{result.validRows === 1 ? '' : 's'}.
-                      </Typography>
-                    </Box>
+                    {confirmMutation.isPending ? 'Importing...' : `Import & Schedule ${result.validRows} Row${result.validRows === 1 ? '' : 's'}`}
                   </Button>
-                </>
-              )}
-            </Paper>
-          )}
-        </Stack>
-
-        {/* Sidebar */}
-        <Stack spacing={3}>
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>
-              How it works
-            </Typography>
-            <Stack spacing={2}>
-              <HowItWorksStep
-                icon={<UploadFileIcon fontSize="small" />}
-                color="success"
-                title="1. Upload File"
-                description="Upload your production order template in Excel format."
-              />
-              <HowItWorksStep
-                icon={<FactCheckIcon fontSize="small" />}
-                color="success"
-                title="2. Validate"
-                description="We'll validate your file and show you any issues to fix."
-              />
-              <HowItWorksStep
-                icon={<EventAvailableIcon fontSize="small" />}
-                color="primary"
-                title="3. Schedule & Confirm"
-                description="Map Day/Night Shift to your real shifts, then confirm - machine, date and priority all come from the file itself."
-              />
-            </Stack>
-          </Paper>
-
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
-              <RuleIcon fontSize="small" color="action" />
-              <Typography variant="subtitle2" fontWeight={700}>
-                File requirements
-              </Typography>
-            </Stack>
-            <Stack spacing={1}>
-              {[
-                'Excel file (.xlsx or .xls) only',
-                `Maximum file size: ${MAX_UPLOAD_MB} MB`,
-                'Each section starts with a "PROCESS PLAN MACHINE WISE DAY/NIGHT SHIFT AS ON ..." title row, then the column headers',
-                'Do not delete or rename columns',
-                'TOTAL/TARGET/GRAND TOTAL rows are recognized automatically - leave them as-is',
-              ].map((req) => (
-                <Stack key={req} direction="row" spacing={1} alignItems="flex-start">
-                  <Box sx={{ width: 4, height: 4, borderRadius: '50%', bgcolor: 'text.secondary', mt: 1, flexShrink: 0 }} />
-                  <Typography variant="body2" color="text.secondary">
-                    {req}
+                </Paper>
+              ) : (
+                <Paper variant="outlined" sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
+                  <InfoOutlinedIcon sx={{ fontSize: 36, mb: 1, color: 'text.disabled' }} />
+                  <Typography variant="subtitle2" fontWeight={700} color="text.primary" sx={{ mb: 0.5 }}>
+                    Nothing to schedule yet
                   </Typography>
-                </Stack>
-              ))}
-            </Stack>
-          </Paper>
-        </Stack>
-      </Box>
+                  <Typography variant="body2">
+                    {!result
+                      ? 'Upload an Excel file or fetch a plan from the API to see scheduling options here.'
+                      : 'This import has no valid rows to schedule - fix the errors above and try again.'}
+                  </Typography>
+                </Paper>
+              )}
+            </Box>
+          </Box>
+        </Box>
+      </Stack>
     </Box>
   );
 }

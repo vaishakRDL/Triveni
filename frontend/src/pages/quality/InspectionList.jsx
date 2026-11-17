@@ -7,13 +7,21 @@ import Chip from '@mui/material/Chip';
 import FilterBar from '../../components/common/FilterBar';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
-import { QUALITY_STATUS_LABELS } from '../../constants';
+import { QUALITY_STATUS_LABELS, STAGE_LABELS } from '../../constants';
 import { useInspections } from '../../hooks/useQualityInspections';
 
 const STATUS_OPTIONS = ['UNDER_INSPECTION', 'APPROVED', 'APPROVED_WITH_DEVIATION', 'REWORK_REQUIRED', 'REJECTED', 'HOLD'];
+const STAGE_OPTIONS = ['FPI', 'LPI'];
 
 const COLUMNS = [
   { key: 'inspection_no', label: 'Inspection No' },
+  {
+    key: 'stage',
+    label: 'Stage',
+    render: (row) => (
+      <Chip size="small" label={STAGE_LABELS[row.stage] || row.stage} color={row.stage === 'FPI' ? 'warning' : 'primary'} variant="outlined" />
+    ),
+  },
   { key: 'order_no', label: 'Order No' },
   { key: 'coil_no', label: 'Coil No', render: (row) => row.coil_no || '—' },
   { key: 'lot_no', label: 'Lot No', render: (row) => row.lot_no || '—' },
@@ -49,6 +57,21 @@ export default function InspectionList() {
   return (
     <Box>
       <FilterBar>
+        <TextField
+          select
+          label="Stage"
+          size="small"
+          sx={{ minWidth: 160 }}
+          value={filters.stage || ''}
+          onChange={(e) => setFilters((f) => ({ ...f, stage: e.target.value || undefined, page: 1 }))}
+        >
+          <MenuItem value="">All</MenuItem>
+          {STAGE_OPTIONS.map((s) => (
+            <MenuItem key={s} value={s}>
+              {STAGE_LABELS[s]}
+            </MenuItem>
+          ))}
+        </TextField>
         <TextField
           select
           label="Status"

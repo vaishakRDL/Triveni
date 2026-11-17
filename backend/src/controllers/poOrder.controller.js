@@ -10,6 +10,11 @@ const uploadAndValidate = asyncHandler(async (req, res) => {
   success(res, { message: 'File validated', data: result });
 });
 
+const fetchExternal = asyncHandler(async (req, res) => {
+  const result = await poExcelImportService.fetchExternalPlan({ date: req.body.date });
+  success(res, { message: 'Plan fetched', data: result });
+});
+
 const downloadTemplate = asyncHandler(async (req, res) => {
   const buffer = await poExcelImportService.buildTemplateWorkbookBuffer();
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -25,6 +30,12 @@ const confirmImport = asyncHandler(async (req, res) => {
 const getImportErrors = asyncHandler(async (req, res) => {
   const errors = await poExcelImportService.getImportErrors(req.params.importId);
   success(res, { message: 'OK', data: errors });
+});
+
+const getImportRows = asyncHandler(async (req, res) => {
+  const { view, page, pageSize } = req.query;
+  const { rows, meta, hasErrors } = await poExcelImportService.getImportRows(req.params.importId, { view, page, pageSize });
+  success(res, { message: 'OK', data: { rows, hasErrors }, meta });
 });
 
 const downloadImportErrors = asyncHandler(async (req, res) => {
@@ -51,6 +62,8 @@ const remove = asyncHandler(async (req, res) => {
 
 module.exports = {
   uploadAndValidate,
+  fetchExternal,
+  getImportRows,
   downloadTemplate,
   confirmImport,
   getImportErrors,

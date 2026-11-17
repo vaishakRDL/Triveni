@@ -1,15 +1,16 @@
 import axiosClient from './axiosClient';
 
-export const listPendingInspections = () => axiosClient.get('/quality-inspections/pending').then((r) => r.data.data);
+export const listPendingInspectionQueue = (params) =>
+  axiosClient.get('/quality-inspections/pending', { params }).then((r) => ({ rows: r.data.data, meta: r.data.meta }));
 
 export const listInspections = (params) =>
   axiosClient.get('/quality-inspections', { params }).then((r) => ({ rows: r.data.data, meta: r.data.meta }));
 
 export const getInspection = (id) => axiosClient.get(`/quality-inspections/${id}`).then((r) => r.data.data);
 
-export const startInspection = (machinePlanningId, inspectionType) =>
+export const startInspection = (machinePlanningId, stage, inspectionType) =>
   axiosClient
-    .post(`/quality-inspections/from-lot/${machinePlanningId}`, inspectionType ? { inspectionType } : {})
+    .post(`/quality-inspections/from-lot/${machinePlanningId}`, { stage, ...(inspectionType ? { inspectionType } : {}) })
     .then((r) => r.data.data);
 
 export const saveParameterResults = (id, results) =>

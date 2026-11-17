@@ -60,7 +60,7 @@ const layoutJsonSchema = z.object({
 
 const reportTemplateSchema = z.object({
   machineId: z.number().int().positive().nullable().optional(),
-  reportType: z.enum(['INSPECTION_REPORT']).default('INSPECTION_REPORT'),
+  reportType: z.enum(['INSPECTION_REPORT', 'FPI_REPORT']).default('INSPECTION_REPORT'),
   templateName: z.string().min(1).max(150),
   layoutJson: layoutJsonSchema,
   isActive: z.union([z.literal(0), z.literal(1), z.boolean()]).optional(),

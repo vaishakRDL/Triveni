@@ -4,9 +4,9 @@ const service = require('../services/qualityInspection.service');
 const pdfService = require('../services/qualityInspectionPdf.service');
 const excelService = require('../services/qualityInspectionExcel.service');
 
-const listPending = asyncHandler(async (req, res) => {
-  const rows = await service.listPendingLots();
-  success(res, { message: 'OK', data: rows });
+const listPendingQueue = asyncHandler(async (req, res) => {
+  const { rows, meta, counts } = await service.listPendingInspectionQueue(req.query);
+  success(res, { message: 'OK', data: rows, meta: { ...meta, ...counts } });
 });
 
 const list = asyncHandler(async (req, res) => {
@@ -20,7 +20,8 @@ const getById = asyncHandler(async (req, res) => {
 });
 
 const start = asyncHandler(async (req, res) => {
-  const inspection = await service.startInspection(Number(req.params.machinePlanningId), req.body, req);
+  const { stage, inspectionType } = req.body;
+  const inspection = await service.startInspection(Number(req.params.machinePlanningId), stage, { inspectionType }, req);
   success(res, { message: 'Inspection started', data: inspection, statusCode: 201 });
 });
 
@@ -63,7 +64,7 @@ const downloadExcel = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  listPending,
+  listPendingQueue,
   list,
   getById,
   start,

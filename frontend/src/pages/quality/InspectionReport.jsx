@@ -16,12 +16,17 @@ import Chip from '@mui/material/Chip';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Alert from '@mui/material/Alert';
+import Collapse from '@mui/material/Collapse';
 import LinearProgress from '@mui/material/LinearProgress';
 import Table from '@mui/material/Table';
 import TableHead from '@mui/material/TableHead';
 import TableBody from '@mui/material/TableBody';
 import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -33,10 +38,21 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
 import DownloadIcon from '@mui/icons-material/Download';
+import DescriptionIcon from '@mui/icons-material/Description';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import CloseIcon from '@mui/icons-material/Close';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
+import { alpha } from '@mui/material/styles';
 import PageHeader from '../../components/common/PageHeader';
 import AttachmentUploader from '../../components/quality/AttachmentUploader';
 import StatusBadge from '../../components/common/StatusBadge';
-import { QUALITY_STATUS_LABELS } from '../../constants';
+import SectionTitle from '../../components/common/SectionTitle';
+import { QUALITY_STATUS_LABELS, STAGE_LABELS } from '../../constants';
 import * as mastersApi from '../../api/masters.api';
 import { downloadInspectionPdf, downloadInspectionExcel } from '../../api/qualityInspection.api';
 import {
@@ -50,10 +66,30 @@ import {
 } from '../../hooks/useQualityInspections';
 import { useInspectionPlan, useInspectionPlans } from '../../hooks/useQualityInspectionPlans';
 import { useDefectCatalog } from '../../hooks/useQualityDefectCatalog';
+import { useAttachments } from '../../hooks/useQualityAttachments';
 import { useInventoryTransactionByInspection } from '../../hooks/useInventory';
 import InventoryTransactionDialog from '../../components/inventory/InventoryTransactionDialog';
 
 const EDITABLE_STATUSES = ['UNDER_INSPECTION', 'HOLD'];
+
+// Soft tinted "pill" button used in the bottom action card: light tinted background, matching
+// colored text/icon and a faint border of the same hue.
+const tintedButtonSx = (color) => (theme) => ({
+  px: 2.5,
+  py: 0.75,
+  borderRadius: 2,
+  textTransform: 'none',
+  fontWeight: 500,
+  color: theme.palette[color].main,
+  bgcolor: alpha(theme.palette[color].main, 0.08),
+  border: `1px solid ${alpha(theme.palette[color].main, 0.3)}`,
+  boxShadow: 'none',
+  '&:hover': {
+    bgcolor: alpha(theme.palette[color].main, 0.16),
+    borderColor: alpha(theme.palette[color].main, 0.5),
+    boxShadow: 'none',
+  },
+});
 const CATEGORY_LABELS = {
   DIMENSION: 'Dimension',
   WEIGHT: 'Weight',
@@ -66,13 +102,16 @@ const CATEGORY_LABELS = {
   CUSTOM: 'Custom',
 };
 
+// xs/sm/md/lg escalate the column count as the viewport widens (2 -> 3 -> 4 -> 6 columns) so a
+// wide desktop screen packs fields closer together instead of stretching a handful of short
+// label/value pairs across the whole width - that stretching was the main "spread out" look.
 function InfoField({ label, value }) {
   return (
-    <Grid item xs={6} sm={3}>
-      <Typography variant="caption" color="text.secondary">
+    <Grid item xs={6} sm={4} md={3} lg={2}>
+      <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600 }}>
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={600}>
+      <Typography variant="body2" fontWeight={700} sx={{ mt: 0.25 }}>
         {value ?? '—'}
       </Typography>
     </Grid>
@@ -169,18 +208,19 @@ export default function InspectionReport() {
   // and offer to load it. Matched by customer_name text (both sides free text, same best-effort
   // comparison qualityInspection.service.js#startInspection does server-side) since this
   // inspection's own denormalized customer_name is what's available here, not a resolved customer id.
+  // One plan serves both FPI and LPI (plans are no longer typed in the builder) - any FPI/FINAL
+  // plan qualifies, preferring one whose type matches this inspection's when legacy data has both.
   const { data: allPlans } = useInspectionPlans({ activeOnly: true });
+  const sharedPlans = allPlans
+    ?.filter((p) => p.inspection_type === 'FINAL' || p.inspection_type === 'FPI')
+    .sort((a, b) => (b.inspection_type === inspection?.inspection_type) - (a.inspection_type === inspection?.inspection_type) || b.id - a.id);
   const catchUpPlan =
-    (!inspection?.inspection_plan_id || planStale) && allPlans
-      ? allPlans.find(
-          (p) =>
-            p.customer_name &&
-            normName(p.customer_name) === normName(inspection?.customer_name) &&
-            p.item_code === inspection?.item_code &&
-            p.inspection_type === inspection?.inspection_type
+    (!inspection?.inspection_plan_id || planStale) && sharedPlans
+      ? sharedPlans.find(
+          (p) => p.customer_name && normName(p.customer_name) === normName(inspection?.customer_name) && p.item_code === inspection?.item_code
         ) ||
-        allPlans.find((p) => !p.customer_id && p.item_code === inspection?.item_code && p.inspection_type === inspection?.inspection_type) ||
-        allPlans.find((p) => !p.customer_id && !p.item_code && p.inspection_type === inspection?.inspection_type)
+        sharedPlans.find((p) => !p.customer_id && p.item_code === inspection?.item_code) ||
+        sharedPlans.find((p) => !p.customer_id && !p.item_code)
       : null;
   const { data: catchUpPlanDetail } = useInspectionPlan(catchUpPlan?.id);
   const { data: defectCatalog } = useDefectCatalog({ activeOnly: true });
@@ -198,11 +238,20 @@ export default function InspectionReport() {
   const { data: releasedTransaction } = useInventoryTransactionByInspection(
     inspection?.released_to_inventory ? inspectionId : null
   );
+  // Just for the "Attachments (n)" button's count - AttachmentUploader itself calls the exact
+  // same hook/key once its modal opens, so this doesn't add a second request, just reads the
+  // already-cached result (or primes the cache before the modal ever opens).
+  const { data: inspectionAttachments } = useAttachments('INSPECTION', inspectionId);
 
   const [paramRows, setParamRows] = useState([]);
   const [defectForm, setDefectForm] = useState({ defectCatalogId: '', quantityRejected: '', notes: '' });
   const [decisionForm, setDecisionForm] = useState(null);
   const [loadedKey, setLoadedKey] = useState(null);
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [defectsOpen, setDefectsOpen] = useState(false);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [viewTransactionId, setViewTransactionId] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
@@ -281,7 +330,7 @@ export default function InspectionReport() {
 
     setDecisionForm({
       status: 'APPROVED',
-      quantityAccepted: inspection.quantity_accepted ?? inspection.quantity_produced,
+      quantityAccepted: inspection.quantity_accepted ?? (inspection.stage === 'FPI' ? inspection.sample_size || 1 : inspection.quantity_produced),
       quantityRework: inspection.quantity_rework ?? 0,
       quantityRejected: inspection.quantity_rejected ?? 0,
       rejectionReason: inspection.rejection_reason || '',
@@ -301,9 +350,23 @@ export default function InspectionReport() {
 
   const editable = EDITABLE_STATUSES.includes(inspection.status);
   const statusLabel = QUALITY_STATUS_LABELS[inspection.status] || inspection.status;
+  // Mirrors qualityInspection.service.js#recordDecision exactly: an FPI report snapshots
+  // quantity_produced at FPI-start time (often 0, since FPI fires right before the bulk run even
+  // starts) - what's actually being measured there is the plan's sample size, not the eventual
+  // full lot quantity. LPI is unaffected - quantity_produced there is always the lot's real
+  // final count, same ceiling as before.
+  const decisionCeiling = inspection.stage === 'FPI' ? Number(inspection.sample_size || 1) : Number(inspection.quantity_produced);
 
   const updateParamRow = (idx, patch) => setParamRows((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   const removeParamRow = (idx) => setParamRows((rows) => rows.filter((_, i) => i !== idx));
+
+  // "Approve"/"Reject" in the bottom action bar are shortcuts into the same Record Decision
+  // modal/form, just pre-selecting its Decision dropdown - every other status (Rework Required,
+  // Hold, Partially Accepted, Approved with Deviation) is still reachable from inside the modal.
+  const openDecision = (presetStatus) => {
+    if (presetStatus) setDecisionForm((f) => ({ ...f, status: presetStatus }));
+    setDecisionOpen(true);
+  };
 
   const loadCatchUpPlan = () => {
     if (!catchUpPlanDetail?.parameters?.length) return;
@@ -371,17 +434,28 @@ export default function InspectionReport() {
           }
         : null,
     };
-    recordDecision.mutate(payload);
+    recordDecision.mutate(payload, { onSuccess: () => setDecisionOpen(false) });
   };
 
   return (
-    <Box>
+    // display:flex column + minHeight so the content Box below (flex: 1) expands to push the
+    // sticky bottom bar all the way down on a short page, instead of it just sitting right after
+    // whatever content happens to precede it. The bar still uses position:sticky (not margin
+    // tricks on itself), so it also works correctly once the page is tall enough to scroll.
+    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
       <PageHeader
         title={inspection.inspection_no}
         subtitle={`${inspection.item_code}${inspection.item_name ? ' - ' + inspection.item_name : ''} · ${inspection.customer_name}`}
         actions={
-          <Stack direction="row" spacing={1.5}>
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            <Chip
+              size="small"
+              label={STAGE_LABELS[inspection.stage] || inspection.stage}
+              color={inspection.stage === 'FPI' ? 'warning' : 'primary'}
+              variant="outlined"
+            />
             <StatusBadge status={statusLabel} />
+            <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
             <Button
               variant="outlined"
               startIcon={<DownloadIcon />}
@@ -405,30 +479,52 @@ export default function InspectionReport() {
         }
       />
 
-      {/* Header / traceability snapshot */}
-      <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
-        <Grid container spacing={2}>
+      <Box sx={{ flex: '1 0 auto' }}>
+      {/* Line Item Details - collapsed to just the essentials by default (the rest is one click
+          away, not gone) so this card doesn't dominate the screen before the inspector even gets
+          to the parameters that actually need their attention. */}
+      <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+        <SectionTitle
+          icon={<DescriptionIcon fontSize="small" />}
+          title="Line Item Details"
+          subtitle={detailsExpanded ? 'Snapshot captured when this inspection was started' : undefined}
+          action={
+            <Button
+              size="small"
+              onClick={() => setDetailsExpanded((v) => !v)}
+              endIcon={detailsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            >
+              {detailsExpanded ? 'Show Less' : 'View Full Details'}
+            </Button>
+          }
+        />
+        <Grid container spacing={2.5}>
           <InfoField label="Order No" value={inspection.order_no} />
           <InfoField label="Lot No" value={inspection.lot_no} />
-          {inspection.coil_no && <InfoField label="Coil No" value={inspection.coil_no} />}
-          {inspection.grade && <InfoField label="Grade" value={inspection.grade} />}
-          {inspection.coil_size && <InfoField label="Coil Size" value={inspection.coil_size} />}
-          {inspection.coil_wt != null && <InfoField label="Coil Wt (T)" value={inspection.coil_wt} />}
           <InfoField label="Item + Size" value={`${inspection.item_code}${inspection.size ? ` / ${inspection.size}` : ''}`} />
           <InfoField label="Machine" value={`${inspection.machine_code} - ${inspection.machine_name}`} />
-          <InfoField label="Operator" value={inspection.operator_name} />
-          <InfoField label="Shift" value={inspection.shift_name} />
-          <InfoField label="Inspection Type" value={inspection.inspection_type} />
-          <InfoField label="Sample Size" value={inspection.sample_size} />
-          <InfoField label="Attempt" value={inspection.attempt_no} />
           <InfoField label="Quantity Produced" value={inspection.quantity_produced} />
-          <InfoField label="Inspector" value={inspection.inspector_full_name} />
           <InfoField label="Inspection Date" value={dayjs(inspection.inspection_datetime).format('DD-MMM-YYYY HH:mm')} />
-          <InfoField
-            label="Released to Inventory"
-            value={inspection.released_to_inventory ? `Yes (${dayjs(inspection.released_at).format('DD-MMM-YYYY')})` : 'No'}
-          />
         </Grid>
+        <Collapse in={detailsExpanded}>
+          <Grid container spacing={2.5} sx={{ mt: 0.5 }}>
+            {inspection.coil_no && <InfoField label="Coil No" value={inspection.coil_no} />}
+            {inspection.grade && <InfoField label="Grade" value={inspection.grade} />}
+            {inspection.coil_size && <InfoField label="Coil Size" value={inspection.coil_size} />}
+            {inspection.coil_wt != null && <InfoField label="Coil Wt (T)" value={inspection.coil_wt} />}
+            <InfoField label="Operator" value={inspection.operator_name} />
+            <InfoField label="Shift" value={inspection.shift_name} />
+            <InfoField label="Stage" value={STAGE_LABELS[inspection.stage] || inspection.stage} />
+            <InfoField label="Inspection Type" value={inspection.inspection_type} />
+            <InfoField label="Sample Size" value={inspection.sample_size} />
+            <InfoField label="Attempt" value={inspection.attempt_no} />
+            <InfoField label="Inspector" value={inspection.inspector_full_name} />
+            <InfoField
+              label="Released to Inventory"
+              value={inspection.released_to_inventory ? `Yes (${dayjs(inspection.released_at).format('DD-MMM-YYYY')})` : 'No'}
+            />
+          </Grid>
+        </Collapse>
       </Paper>
 
       {inspection.status === 'REWORK_REQUIRED' && (
@@ -445,7 +541,9 @@ export default function InspectionReport() {
         </Alert>
       )}
 
-      {['APPROVED', 'APPROVED_WITH_DEVIATION', 'PARTIALLY_ACCEPTED'].includes(inspection.status) && !inspection.released_to_inventory && (
+      {inspection.stage === 'LPI' &&
+        ['APPROVED', 'APPROVED_WITH_DEVIATION', 'PARTIALLY_ACCEPTED'].includes(inspection.status) &&
+        !inspection.released_to_inventory && (
         <Alert
           severity="success"
           sx={{ mb: 3 }}
@@ -496,10 +594,8 @@ export default function InspectionReport() {
       <InventoryTransactionDialog transactionId={viewTransactionId} onClose={() => setViewTransactionId(null)} />
 
       {/* Parameter results */}
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
-        Inspection Parameters
-      </Typography>
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
+      <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+        <SectionTitle icon={<PlaylistAddCheckIcon fontSize="small" />} title="Inspection Parameters" />
         {editable && !paramRows.length && catchUpPlanDetail?.parameters?.length > 0 && (
           <Alert
             severity="info"
@@ -517,22 +613,24 @@ export default function InspectionReport() {
           </Alert>
         )}
         {!editable && !paramRows.length && (
-          <Typography variant="body2" color="text.secondary">
+          <Alert severity="info" variant="outlined">
             No parameters were recorded for this inspection.
-          </Typography>
+          </Alert>
         )}
         {editable && !paramRows.length && !catchUpPlanDetail?.parameters?.length && (
-          <Typography variant="body2" color="text.secondary">
+          <Alert severity="info" variant="outlined">
             No Inspection Plan is defined for this Customer + Item yet, so there's nothing to pre-fill. Add one from Quality -&gt;
             Inspection Plans, or record the decision below without parameter-level results.
-          </Typography>
+          </Alert>
         )}
         {paramRows.length > 0 && (
           <Table
             size="small"
             sx={{
+              // Head cells already get a solid background + bold/uppercase styling from the
+              // theme's MuiTableCell.head override (theme.js) - overriding it with a
+              // semi-transparent action.hover here just washed that out.
               '& .MuiTableCell-root': { border: '1px solid', borderColor: 'divider' },
-              '& .MuiTableHead-root .MuiTableCell-root': { fontWeight: 700, bgcolor: 'action.hover' },
             }}
           >
             <TableHead>
@@ -626,145 +724,253 @@ export default function InspectionReport() {
         )}
       </Paper>
 
-      {/* Defects */}
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
-        Defects
-      </Typography>
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        {inspection.defects?.length > 0 ? (
-          <Stack spacing={2} sx={{ mb: editable ? 2 : 0 }}>
-            {inspection.defects.map((d) => (
-              <Paper key={d.id} variant="outlined" sx={{ p: 1.5 }}>
-                <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-                  <Chip
-                    size="small"
-                    label={d.category}
-                    color={d.category === 'CRITICAL' ? 'error' : d.category === 'MAJOR' ? 'warning' : 'info'}
-                  />
-                  <Typography variant="body2" fontWeight={600}>
-                    {d.defect_code} - {d.defect_name}
+      {/* Decision - editable form lives in the Record Decision dialog below; once a decision has
+          been recorded there's nothing left to fill in, so the read-only summary just stays on
+          the main screen instead of needing its own click-through. */}
+      {!editable && (
+        <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+          <SectionTitle icon={<FactCheckIcon fontSize="small" />} title="Quality Decision" color="success" />
+          <Grid container spacing={2}>
+            <InfoField label="Quantity Accepted" value={inspection.quantity_accepted} />
+            <InfoField label="Quantity Rework" value={inspection.quantity_rework} />
+            <InfoField label="Quantity Rejected" value={inspection.quantity_rejected} />
+            <InfoField label="Rejection Reason" value={inspection.rejection_reason} />
+            <InfoField label="Root Cause" value={inspection.root_cause} />
+            <InfoField label="Corrective Action" value={inspection.corrective_action} />
+            <InfoField label="Preventive Action" value={inspection.preventive_action} />
+            <InfoField label="Remarks" value={inspection.remarks} />
+            {inspection.capa && (
+              <>
+                <Grid item xs={12}>
+                  <Divider sx={{ my: 1 }} />
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    CAPA
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Qty: {d.quantity_rejected}
-                  </Typography>
-                  {d.notes && (
-                    <Typography variant="body2" color="text.secondary">
-                      {d.notes}
-                    </Typography>
-                  )}
-                  {editable && (
-                    <IconButton size="small" color="error" onClick={() => removeDefect.mutate(d.id)} sx={{ ml: 'auto' }}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  )}
-                </Stack>
-                <Box sx={{ mt: 1.5 }}>
-                  <AttachmentUploader entityType="DEFECT" entityId={d.id} disabled={!editable} />
-                </Box>
-              </Paper>
-            ))}
-          </Stack>
-        ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ mb: editable ? 2 : 0 }}>
-            No defects logged.
-          </Typography>
-        )}
+                </Grid>
+                <InfoField label="Corrective Action" value={inspection.capa.corrective_action} />
+                <InfoField label="Preventive Action" value={inspection.capa.preventive_action} />
+                <InfoField label="Owner" value={inspection.capa.owner_name} />
+                <InfoField label="Due Date" value={inspection.capa.due_date} />
+                <InfoField label="Status" value={inspection.capa.status} />
+              </>
+            )}
+          </Grid>
+        </Paper>
+      )}
+      </Box>
 
-        {editable && (
-          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
-            <TextField
-              select
-              size="small"
-              label="Defect"
-              value={defectForm.defectCatalogId}
-              onChange={(e) => setDefectForm((f) => ({ ...f, defectCatalogId: e.target.value }))}
-              sx={{ minWidth: 220 }}
-            >
-              {defectCatalog?.map((d) => (
-                <MenuItem key={d.id} value={d.id}>
-                  {d.defect_code} - {d.defect_name} ({d.category})
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              size="small"
-              label="Qty Rejected"
-              type="number"
-              value={defectForm.quantityRejected}
-              onChange={(e) => setDefectForm((f) => ({ ...f, quantityRejected: e.target.value }))}
-              sx={{ width: 140 }}
-            />
-            <TextField
-              size="small"
-              label="Notes"
-              value={defectForm.notes}
-              onChange={(e) => setDefectForm((f) => ({ ...f, notes: e.target.value }))}
-              sx={{ minWidth: 200 }}
-            />
-            <Button
-              size="small"
+      {/* Bottom action bar - stays pinned at the bottom of the screen on a short page (pushed
+          there by the flex:1 content Box above, not by any margin on this bar itself) and sticks
+          to the bottom of the viewport while scrolling on a tall one (position: sticky, not
+          fixed, so it naturally respects the sidebar's width without needing to know it).
+          Approve/Reject are the only two-tier-colored actions (the actual decision);
+          Defects/Attachments/History are equal-weight utility actions, so they share one neutral
+          outlined style instead of each getting its own color. */}
+      {/* Plain button row - no background card. Negative mb cancels most of the global Footer's
+          mt:4 so the buttons sit right above the footer line. */}
+      <Box sx={{ mt: 2, mb: -3 }}>
+        <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap justifyContent="flex-end" alignItems="center">
+          {editable ? (
+            <>
+              <Button startIcon={<CheckCircleOutlineIcon />} sx={tintedButtonSx('success')} onClick={() => openDecision('APPROVED')}>
+                Approve
+              </Button>
+              <Button startIcon={<WarningAmberIcon />} sx={tintedButtonSx('error')} onClick={() => openDecision('REJECTED')}>
+                Reject
+              </Button>
+            </>
+          ) : (
+            <Chip
+              icon={<CheckCircleIcon />}
+              label={`Decision recorded: ${QUALITY_STATUS_LABELS[inspection.status] || inspection.status}`}
+              color="success"
               variant="outlined"
-              startIcon={<AddIcon />}
-              onClick={submitDefect}
-              disabled={addDefect.isPending || !defectForm.defectCatalogId || !defectForm.quantityRejected}
-            >
-              Add Defect
-            </Button>
-          </Stack>
-        )}
-      </Paper>
+            />
+          )}
+          <Button startIcon={<ScienceOutlinedIcon />} sx={tintedButtonSx('primary')} onClick={() => setDefectsOpen(true)}>
+            Defects {inspection.defects?.length ? `(${inspection.defects.length})` : ''}
+          </Button>
+          <Button startIcon={<AttachFileIcon />} sx={tintedButtonSx('primary')} onClick={() => setAttachmentsOpen(true)}>
+            Attachments {inspectionAttachments?.length ? `(${inspectionAttachments.length})` : ''}
+          </Button>
+          <Button startIcon={<HistoryIcon />} sx={tintedButtonSx('primary')} onClick={() => setHistoryOpen(true)}>
+            History
+          </Button>
+        </Stack>
+      </Box>
 
-      {/* Decision */}
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
-        Quality Decision
-      </Typography>
-      <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
-        {editable ? (
-          <Stack spacing={2}>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+      {/* Defects modal - same form/list as before, just opened on demand instead of always
+          taking up screen space. Existing defects, the add-defect form, and each defect's own
+          attachment uploader are unchanged - only their container moved. */}
+      <Dialog open={defectsOpen} onClose={() => setDefectsOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          Defects
+          <IconButton size="small" onClick={() => setDefectsOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          {inspection.defects?.length > 0 ? (
+            <Stack spacing={2} sx={{ mb: editable ? 2 : 0 }}>
+              {inspection.defects.map((d) => (
+                <Paper key={d.id} variant="outlined" sx={{ p: 1.5 }}>
+                  <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Chip
+                      size="small"
+                      label={d.category}
+                      color={d.category === 'CRITICAL' ? 'error' : d.category === 'MAJOR' ? 'warning' : 'info'}
+                    />
+                    <Typography variant="body2" fontWeight={600}>
+                      {d.defect_code} - {d.defect_name}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Qty: {d.quantity_rejected}
+                    </Typography>
+                    {d.notes && (
+                      <Typography variant="body2" color="text.secondary">
+                        {d.notes}
+                      </Typography>
+                    )}
+                    {editable && (
+                      <IconButton size="small" color="error" onClick={() => removeDefect.mutate(d.id)} sx={{ ml: 'auto' }}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    )}
+                  </Stack>
+                  <Box sx={{ mt: 1.5 }}>
+                    <AttachmentUploader entityType="DEFECT" entityId={d.id} disabled={!editable} />
+                  </Box>
+                </Paper>
+              ))}
+            </Stack>
+          ) : (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: editable ? 2 : 0 }}>
+              No defects logged.
+            </Typography>
+          )}
+
+          {editable && (
+            <Stack spacing={2}>
               <TextField
                 select
-                label="Decision"
                 size="small"
-                value={decisionForm.status}
-                onChange={(e) => setDecisionForm((f) => ({ ...f, status: e.target.value }))}
-                sx={{ minWidth: 220 }}
+                label="Defect"
+                fullWidth
+                value={defectForm.defectCatalogId}
+                onChange={(e) => setDefectForm((f) => ({ ...f, defectCatalogId: e.target.value }))}
               >
-                <MenuItem value="APPROVED">Approved</MenuItem>
-                <MenuItem value="APPROVED_WITH_DEVIATION">Approved with Deviation</MenuItem>
-                <MenuItem value="PARTIALLY_ACCEPTED">Partially Accepted</MenuItem>
-                <MenuItem value="REWORK_REQUIRED">Rework Required</MenuItem>
-                <MenuItem value="REJECTED">Rejected</MenuItem>
-                <MenuItem value="HOLD">Hold</MenuItem>
+                {defectCatalog?.map((d) => (
+                  <MenuItem key={d.id} value={d.id}>
+                    {d.defect_code} - {d.defect_name} ({d.category})
+                  </MenuItem>
+                ))}
               </TextField>
+              <Stack direction="row" spacing={2}>
+                <TextField
+                  size="small"
+                  label="Qty Rejected"
+                  type="number"
+                  value={defectForm.quantityRejected}
+                  onChange={(e) => setDefectForm((f) => ({ ...f, quantityRejected: e.target.value }))}
+                  sx={{ width: 140 }}
+                />
+                <TextField
+                  size="small"
+                  label="Notes"
+                  fullWidth
+                  value={defectForm.notes}
+                  onChange={(e) => setDefectForm((f) => ({ ...f, notes: e.target.value }))}
+                />
+              </Stack>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<AddIcon />}
+                onClick={submitDefect}
+                disabled={addDefect.isPending || !defectForm.defectCatalogId || !defectForm.quantityRejected}
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                Add Defect
+              </Button>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDefectsOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Attachments modal - same uploader as before, just opened on demand. */}
+      <Dialog open={attachmentsOpen} onClose={() => setAttachmentsOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          Attachments
+          <IconButton size="small" onClick={() => setAttachmentsOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <AttachmentUploader entityType="INSPECTION" entityId={inspection.id} disabled={false} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAttachmentsOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Record Decision modal - the exact same editable form/validation as before, just opened
+          on demand via the Actions bar's "Record Decision" button instead of always being open.
+          Closes itself on a successful save (see submitDecision's onSuccess). */}
+      <Dialog open={decisionOpen} onClose={() => setDecisionOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          Quality Decision
+          <IconButton size="small" onClick={() => setDecisionOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <TextField
+              select
+              label="Decision"
+              size="small"
+              value={decisionForm.status}
+              onChange={(e) => setDecisionForm((f) => ({ ...f, status: e.target.value }))}
+            >
+              <MenuItem value="APPROVED">Approved</MenuItem>
+              <MenuItem value="APPROVED_WITH_DEVIATION">Approved with Deviation</MenuItem>
+              <MenuItem value="PARTIALLY_ACCEPTED">Partially Accepted</MenuItem>
+              <MenuItem value="REWORK_REQUIRED">Rework Required</MenuItem>
+              <MenuItem value="REJECTED">Rejected</MenuItem>
+              <MenuItem value="HOLD">Hold</MenuItem>
+            </TextField>
+            <Stack direction="row" spacing={2}>
               <TextField
-                label="Quantity Accepted"
+                label="Qty Accepted"
                 type="number"
                 size="small"
+                fullWidth
                 value={decisionForm.quantityAccepted}
                 onChange={(e) => setDecisionForm((f) => ({ ...f, quantityAccepted: e.target.value }))}
-                sx={{ width: 160 }}
               />
               <TextField
-                label="Quantity Rework"
+                label="Qty Rework"
                 type="number"
                 size="small"
+                fullWidth
                 value={decisionForm.quantityRework}
                 onChange={(e) => setDecisionForm((f) => ({ ...f, quantityRework: e.target.value }))}
-                sx={{ width: 160 }}
               />
               <TextField
-                label="Quantity Rejected"
+                label="Qty Rejected"
                 type="number"
                 size="small"
+                fullWidth
                 value={decisionForm.quantityRejected}
                 onChange={(e) => setDecisionForm((f) => ({ ...f, quantityRejected: e.target.value }))}
-                sx={{ width: 160 }}
               />
             </Stack>
 
             <InventoryImpactPreview
-              produced={inspection.quantity_produced}
+              produced={decisionCeiling}
               accepted={decisionForm.quantityAccepted}
               rework={decisionForm.quantityRework}
               rejected={decisionForm.quantityRejected}
@@ -781,22 +987,20 @@ export default function InspectionReport() {
                 onChange={(e) => setDecisionForm((f) => ({ ...f, rejectionReason: e.target.value }))}
               />
             )}
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField
-                label="Root Cause"
-                size="small"
-                fullWidth
-                value={decisionForm.rootCause}
-                onChange={(e) => setDecisionForm((f) => ({ ...f, rootCause: e.target.value }))}
-              />
-              <TextField
-                label="Remarks"
-                size="small"
-                fullWidth
-                value={decisionForm.remarks}
-                onChange={(e) => setDecisionForm((f) => ({ ...f, remarks: e.target.value }))}
-              />
-            </Stack>
+            <TextField
+              label="Root Cause"
+              size="small"
+              fullWidth
+              value={decisionForm.rootCause}
+              onChange={(e) => setDecisionForm((f) => ({ ...f, rootCause: e.target.value }))}
+            />
+            <TextField
+              label="Remarks"
+              size="small"
+              fullWidth
+              value={decisionForm.remarks}
+              onChange={(e) => setDecisionForm((f) => ({ ...f, remarks: e.target.value }))}
+            />
 
             <Divider />
             <Stack direction="row" spacing={1} alignItems="center">
@@ -830,7 +1034,7 @@ export default function InspectionReport() {
                     select
                     label="Owner"
                     size="small"
-                    sx={{ minWidth: { xs: 0, sm: 200 } }}
+                    fullWidth
                     value={decisionForm.capaOwnerId}
                     onChange={(e) => setDecisionForm((f) => ({ ...f, capaOwnerId: e.target.value }))}
                   >
@@ -845,6 +1049,7 @@ export default function InspectionReport() {
                     label="Due Date"
                     type="date"
                     size="small"
+                    fullWidth
                     InputLabelProps={{ shrink: true }}
                     value={decisionForm.capaDueDate}
                     onChange={(e) => setDecisionForm((f) => ({ ...f, capaDueDate: e.target.value }))}
@@ -854,82 +1059,57 @@ export default function InspectionReport() {
             )}
 
             {recordDecision.isError && <Alert severity="error">{recordDecision.error.response?.data?.message || 'Save failed'}</Alert>}
-
-            <Button
-              variant="contained"
-              size="large"
-              sx={{ alignSelf: 'flex-start' }}
-              onClick={submitDecision}
-              disabled={
-                recordDecision.isPending ||
-                (decisionForm.status === 'REJECTED' && !decisionForm.rejectionReason) ||
-                (decisionForm.addCapa && !decisionForm.capaCorrectiveAction) ||
-                Number(decisionForm.quantityAccepted || 0) + Number(decisionForm.quantityRework || 0) + Number(decisionForm.quantityRejected || 0) >
-                  Number(inspection.quantity_produced)
-              }
-            >
-              {recordDecision.isPending ? 'Recording...' : 'Record Decision'}
-            </Button>
           </Stack>
-        ) : (
-          <Grid container spacing={2}>
-            <InfoField label="Quantity Accepted" value={inspection.quantity_accepted} />
-            <InfoField label="Quantity Rework" value={inspection.quantity_rework} />
-            <InfoField label="Quantity Rejected" value={inspection.quantity_rejected} />
-            <InfoField label="Rejection Reason" value={inspection.rejection_reason} />
-            <InfoField label="Root Cause" value={inspection.root_cause} />
-            <InfoField label="Corrective Action" value={inspection.corrective_action} />
-            <InfoField label="Preventive Action" value={inspection.preventive_action} />
-            <InfoField label="Remarks" value={inspection.remarks} />
-            {inspection.capa && (
-              <>
-                <Grid item xs={12}>
-                  <Divider sx={{ my: 1 }} />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    CAPA
-                  </Typography>
-                </Grid>
-                <InfoField label="Corrective Action" value={inspection.capa.corrective_action} />
-                <InfoField label="Preventive Action" value={inspection.capa.preventive_action} />
-                <InfoField label="Owner" value={inspection.capa.owner_name} />
-                <InfoField label="Due Date" value={inspection.capa.due_date} />
-                <InfoField label="Status" value={inspection.capa.status} />
-              </>
-            )}
-          </Grid>
-        )}
-      </Paper>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDecisionOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={submitDecision}
+            disabled={
+              recordDecision.isPending ||
+              (decisionForm.status === 'REJECTED' && !decisionForm.rejectionReason) ||
+              (decisionForm.addCapa && !decisionForm.capaCorrectiveAction) ||
+              Number(decisionForm.quantityAccepted || 0) + Number(decisionForm.quantityRework || 0) + Number(decisionForm.quantityRejected || 0) >
+                decisionCeiling
+            }
+          >
+            {recordDecision.isPending ? 'Recording...' : 'Record Decision'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
-      {/* Inspection-level attachments */}
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
-        Attachments
-      </Typography>
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <AttachmentUploader entityType="INSPECTION" entityId={inspection.id} disabled={false} />
-      </Paper>
-
-      {/* Status history */}
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <HistoryIcon fontSize="small" /> Status History
-      </Typography>
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Stack spacing={1.5}>
-          {inspection.statusHistory?.map((h) => (
-            <Stack key={h.id} direction="row" spacing={1.5} alignItems="center">
-              <StatusBadge status={QUALITY_STATUS_LABELS[h.to_status] || h.to_status} />
-              <Typography variant="body2" color="text.secondary">
-                {h.from_status ? `from ${QUALITY_STATUS_LABELS[h.from_status] || h.from_status}` : 'started'} · {h.changed_by_name || 'System'} ·{' '}
-                {dayjs(h.changed_at).format('DD-MMM-YYYY HH:mm')}
-              </Typography>
-              {h.remarks && (
+      {/* Status History modal - same timeline as before, opened from the bottom bar's "History"
+          button instead of sitting open in the main flow. */}
+      <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          Status History
+          <IconButton size="small" onClick={() => setHistoryOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={1.5}>
+            {inspection.statusHistory?.map((h) => (
+              <Stack key={h.id} direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+                <StatusBadge status={QUALITY_STATUS_LABELS[h.to_status] || h.to_status} />
                 <Typography variant="body2" color="text.secondary">
-                  — {h.remarks}
+                  {h.from_status ? `from ${QUALITY_STATUS_LABELS[h.from_status] || h.from_status}` : 'started'} · {h.changed_by_name || 'System'} ·{' '}
+                  {dayjs(h.changed_at).format('DD-MMM-YYYY HH:mm')}
                 </Typography>
-              )}
-            </Stack>
-          ))}
-        </Stack>
-      </Paper>
+                {h.remarks && (
+                  <Typography variant="body2" color="text.secondary">
+                    — {h.remarks}
+                  </Typography>
+                )}
+              </Stack>
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHistoryOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

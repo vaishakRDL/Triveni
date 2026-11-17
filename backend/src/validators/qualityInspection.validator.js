@@ -1,7 +1,8 @@
 const { z } = require('zod');
 
 const startInspectionSchema = z.object({
-  inspectionType: z.enum(['INCOMING', 'IN_PROCESS', 'FINAL']).optional(),
+  stage: z.enum(['FPI', 'LPI']),
+  inspectionType: z.enum(['INCOMING', 'IN_PROCESS', 'FINAL', 'FPI']).optional(),
 });
 
 const parameterResultSchema = z.object({

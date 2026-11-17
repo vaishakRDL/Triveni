@@ -21,6 +21,7 @@ router.use('/checklist', require('./checklist.routes'));
 router.use('/quality-inspection-plans', require('./qualityInspectionPlans.routes'));
 router.use('/quality-defect-catalog', require('./qualityDefectCatalog.routes'));
 router.use('/quality-inspections', require('./qualityInspections.routes'));
+router.use('/quality-observations', require('./qualityObservations.routes'));
 router.use('/quality-report-templates', require('./qualityReportTemplates.routes'));
 router.use('/quality-capa', require('./qualityCapa.routes'));
 router.use('/quality-attachments', require('./qualityAttachments.routes'));

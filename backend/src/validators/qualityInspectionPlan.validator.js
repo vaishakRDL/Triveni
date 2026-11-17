@@ -30,7 +30,9 @@ const qualityInspectionPlanSchema = z.object({
   customerId: z.coerce.number().int().positive(),
   itemCode: z.string().min(1).max(100),
   planName: z.string().min(1).max(150),
-  inspectionType: z.enum(['INCOMING', 'IN_PROCESS', 'FINAL']),
+  // No longer chosen in the UI - one plan serves both FPI and LPI (see
+  // qualityInspectionPlan.repository.js#findMatchingPlan). Defaults to 'FINAL' when omitted.
+  inspectionType: z.enum(['INCOMING', 'IN_PROCESS', 'FINAL', 'FPI']).default('FINAL'),
   sampleSize: z.number().int().positive().optional(),
   isActive: z.union([z.literal(0), z.literal(1), z.boolean()]).optional(),
   parameters: z.array(parameterSchema).min(1, 'At least one parameter is required'),
