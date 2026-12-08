@@ -3,20 +3,23 @@ const { success } = require('../utils/ApiResponse');
 const service = require('../services/inventory.service');
 const ledgerExcelService = require('../services/inventoryLedgerExcel.service');
 
+// Optional Thick / Width / Length query filters (blank = any).
+const dimensionQuery = (q) => ({ thick: q.thick, width: q.width, length: q.length });
+
 const getSummary = asyncHandler(async (req, res) => {
   const summary = await service.getInventorySummary(req.query.itemCode);
   success(res, { message: 'OK', data: summary });
 });
 
 const getBatchStock = asyncHandler(async (req, res) => {
-  const rows = await service.getBatchStock({ itemCode: req.query.itemCode, size: req.query.size, lotNo: req.query.lotNo });
+  const rows = await service.getBatchStock({ itemCode: req.query.itemCode, ...dimensionQuery(req.query), lotNo: req.query.lotNo });
   success(res, { message: 'OK', data: rows });
 });
 
 const getLedger = asyncHandler(async (req, res) => {
   const entries = await service.getLedger({
     itemCode: req.query.itemCode,
-    size: req.query.size,
+    ...dimensionQuery(req.query),
     lotNo: req.query.lotNo,
     dateFrom: req.query.dateFrom,
     dateTo: req.query.dateTo,
@@ -28,7 +31,7 @@ const exportLedger = asyncHandler(async (req, res) => {
   await ledgerExcelService.generateLedgerExcel(
     {
       itemCode: req.query.itemCode,
-      size: req.query.size,
+      ...dimensionQuery(req.query),
       lotNo: req.query.lotNo,
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,

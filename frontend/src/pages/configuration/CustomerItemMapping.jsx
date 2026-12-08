@@ -18,8 +18,9 @@ import DataTable from '../../components/common/DataTable';
 import { useCustomers } from '../../hooks/useCustomers';
 import { useItems } from '../../hooks/useMasters';
 import { useMappedItems, useReplaceMappedItems } from '../../hooks/useCustomerItemMapping';
+import { formatDimensions } from '../../utils/dimensions';
 
-const ITEM_LABEL = (item) => `${item.item_code}${item.size ? ` (${item.size})` : ''} - ${item.item_name}`;
+const ITEM_LABEL = (item) => `${item.item_code}${formatDimensions(item) ? ` (${formatDimensions(item)})` : ''} - ${item.item_name}`;
 
 /** Multi-select over the Items master, search-as-you-type same as ItemSizeField - the catalog can
  * be large, so this never loads the whole thing at once. Pre-checked with whatever's currently
@@ -32,7 +33,7 @@ function ManageItemsDialog({ customerId, currentItems, onClose }) {
   const replaceMutation = useReplaceMappedItems(customerId);
 
   const [selected, setSelected] = useState(() =>
-    currentItems.map((r) => ({ id: r.item_id, item_code: r.item_code, item_name: r.item_name, size: r.size, uom: r.uom }))
+    currentItems.map((r) => ({ id: r.item_id, item_code: r.item_code, item_name: r.item_name, thick: r.thick, width: r.width, length: r.length, uom: r.uom }))
   );
 
   // The Autocomplete's own option list only ever holds the current search page - merge in
@@ -104,9 +105,9 @@ export default function CustomerItemMapping() {
           <Typography variant="body2" fontWeight={600}>
             {row.item_code}
           </Typography>
-          {row.size && (
+          {formatDimensions(row) && (
             <Typography variant="caption" color="text.secondary">
-              Size: {row.size}
+              Size: {formatDimensions(row)}
             </Typography>
           )}
         </Box>
@@ -139,7 +140,15 @@ export default function CustomerItemMapping() {
           options={customerOptions}
           value={customer}
           isOptionEqualToValue={(opt, val) => opt.id === val.id}
-          getOptionLabel={(opt) => `${opt.customer_code} - ${opt.customer_name}`}
+          // Name only (customer code hidden); falls back to the code only for a customer with a blank name.
+          getOptionLabel={(opt) => opt.customer_name?.trim() || opt.customer_code}
+          // Keyed by id - several customers share a name across divisions (SSD-/TRD- codes) and MUI
+          // keys options by label by default, which would collide.
+          renderOption={(props, opt) => (
+            <li {...props} key={opt.id}>
+              {opt.customer_name?.trim() || opt.customer_code}
+            </li>
+          )}
           filterOptions={(x) => x}
           onInputChange={(e, value) => setCustomerSearch(value)}
           onChange={(e, value) => setCustomer(value)}

@@ -14,8 +14,9 @@ export const uploadExcel = (file, onUploadProgress) => {
 export const fetchExternalPlan = (date) =>
   axiosClient.post('/production-plans/fetch-external', { date }).then((r) => r.data.data);
 
-export const confirmImport = (importId, orderDate, shiftId) =>
-  axiosClient.post(`/production-plans/imports/${importId}/confirm`, { orderDate, shiftId }).then((r) => r.data.data);
+// selection: { mode: 'only' | 'except', rowIndexes } - omit to import every valid row.
+export const confirmImport = (importId, orderDate, shiftId, selection) =>
+  axiosClient.post(`/production-plans/imports/${importId}/confirm`, { orderDate, shiftId, selection }).then((r) => r.data.data);
 
 export const getImportErrors = (importId) =>
   axiosClient.get(`/production-plans/imports/${importId}/errors`).then((r) => r.data.data);

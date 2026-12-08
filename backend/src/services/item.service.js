@@ -2,6 +2,7 @@ const itemRepository = require('../repositories/item.repository');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
+const { formatDimensions } = require('../utils/dimensions');
 
 async function list(query) {
   const { page, pageSize, limit, offset } = parsePagination(query);
@@ -11,9 +12,10 @@ async function list(query) {
 }
 
 async function create(data, req) {
-  const existing = await itemRepository.findByCode(data.itemCode, data.size);
+  const existing = await itemRepository.findByCode(data.itemCode, data);
   if (existing) {
-    throw ApiError.conflict(`Item "${data.itemCode}"${data.size ? ` (size ${data.size})` : ''} already exists`);
+    const dims = formatDimensions(data);
+    throw ApiError.conflict(`Item "${data.itemCode}"${dims ? ` (${dims})` : ''} already exists`);
   }
   const item = await itemRepository.create(data);
   await auditService.fromRequest(req, { action: 'CREATE', module: 'item', recordId: item.id, newValue: item });

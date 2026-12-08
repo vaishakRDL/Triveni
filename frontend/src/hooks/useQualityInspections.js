@@ -84,3 +84,12 @@ export function useReleaseToInventory(id) {
     },
   });
 }
+
+/** Re-sends Produced Qty to the external system for a released inspection whose report failed. */
+export function useRetryExternalSync(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.retryExternalSync(id),
+    onSettled: () => invalidateInspection(qc, id),
+  });
+}

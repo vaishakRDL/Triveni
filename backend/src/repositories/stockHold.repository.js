@@ -1,4 +1,5 @@
 const { pool } = require('../config/database');
+const { pickDimensions } = require('../utils/dimensions');
 
 const BASE_SELECT = `
   SELECT sh.*, w.warehouse_code, wl.location_code, hu.full_name AS held_by_name, ru.full_name AS released_by_name
@@ -11,12 +12,12 @@ const BASE_SELECT = `
 
 async function create(data, connection) {
   const [result] = await connection.query(
-    `INSERT INTO stock_holds (hold_no, item_code, size, lot_no, warehouse_id, location_id, quantity, reason, held_by)
-     VALUES (:holdNo, :itemCode, :size, :lotNo, :warehouseId, :locationId, :quantity, :reason, :heldBy)`,
+    `INSERT INTO stock_holds (hold_no, item_code, thick, width, length, lot_no, warehouse_id, location_id, quantity, reason, held_by)
+     VALUES (:holdNo, :itemCode, :thick, :width, :length, :lotNo, :warehouseId, :locationId, :quantity, :reason, :heldBy)`,
     {
       holdNo: data.holdNo,
       itemCode: data.itemCode,
-      size: data.size || '',
+      ...pickDimensions(data),
       lotNo: data.lotNo || '',
       warehouseId: data.warehouseId,
       locationId: data.locationId,

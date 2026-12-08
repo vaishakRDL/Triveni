@@ -8,6 +8,7 @@ const { withTransaction } = require('../config/database');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
 const env = require('../config/env');
+const { httpGet, isCertError } = require('../utils/httpGet');
 
 const excelColumnMappingRepository = require('../repositories/excelColumnMapping.repository');
 const poOrderRepository = require('../repositories/poOrder.repository');
@@ -20,6 +21,7 @@ const customerRepository = require('../repositories/customer.repository');
 const { generateOrderNo, generateNextPriority } = require('../utils/productionOrderNoGenerator');
 const { normalizeHeader, parseQuantity, parseFlexibleDate } = require('../validators/productionPlanImport.validator');
 const auditService = require('./audit.service');
+const { toDim, parseSizeText, hasDimensions } = require('../utils/dimensions');
 
 const STAGED_DIR = path.join(process.cwd(), 'uploads', 'staged');
 const INSERT_BATCH_SIZE = 500;
@@ -71,6 +73,54 @@ function cellValue(row, headerIndex, fieldKey, columnHeaderByField) {
   if (!colIndex) return undefined;
   const cell = row.getCell(colIndex);
   return cell.value && typeof cell.value === 'object' && 'text' in cell.value ? cell.value.text : cell.value;
+}
+
+// Optional separate dimension columns on an Excel sheet - looked up straight from the header row
+// (not excel_column_mappings, so the downloadable template keeps its single SIZE column). A sheet
+// may carry these, or the SIZE column, or both (the separate columns win).
+const DIMENSION_HEADERS = {
+  thick: ['thick', 'thickness', 'thk', 'thick (mm)', 'thickness (mm)'],
+  width: ['width', 'wd', 'width (mm)'],
+  length: ['length', 'len', 'length (mm)'],
+};
+
+function dimensionCell(row, headerIndex, dim) {
+  for (const name of DIMENSION_HEADERS[dim]) {
+    const colIndex = headerIndex.get(normalizeHeader(name));
+    if (!colIndex) continue;
+    const cell = row.getCell(colIndex);
+    return cell.value && typeof cell.value === 'object' && 'text' in cell.value ? cell.value.text : cell.value;
+  }
+  return undefined;
+}
+
+const isBlankValue = (v) => v == null || String(v).trim() === '';
+
+/** Thick / Width / Length for one parsed row (Excel or API) - from the separate values when any is
+ * given, otherwise split from the combined SIZE text. Returns { dims, errors }. A Length of "C"
+ * (coil) or blank is a slit/coil line item -> null. Never returns combined text. */
+function resolveDimensions(raw) {
+  const errors = [];
+  const separate = ['thick', 'width', 'length'].some((k) => !isBlankValue(raw[k]));
+  if (separate) {
+    const dims = {};
+    for (const [key, label] of [['thick', 'Thick'], ['width', 'Width'], ['length', 'Length']]) {
+      const value = raw[key];
+      dims[key] = toDim(value);
+      // Length "C" / "Coil" / 0 = a coil or slit (no cut length) -> stored as NULL.
+      const isCoil = key === 'length' && (/^\s*c(oil)?\s*$/i.test(String(value ?? '')) || Number(value) === 0);
+      if (!isBlankValue(value) && dims[key] == null && !isCoil) {
+        errors.push({ columnName: label, message: `${label} "${value}" must be a positive number` });
+      }
+    }
+    return { dims, errors };
+  }
+  if (isBlankValue(raw.size)) return { dims: { thick: null, width: null, length: null }, errors };
+  const dims = parseSizeText(raw.size);
+  if (dims.thick == null || dims.width == null) {
+    errors.push({ columnName: 'Size', message: `Size "${raw.size}" can't be read as Thick x Width x Length (e.g. 2.00 x 1250 x 2500, or 3.80 x 150 x C for coil)` });
+  }
+  return { dims, errors };
 }
 
 const SUMMARY_ROW_LABELS = new Set(['total', 'target', 'grand total', 'target total']);
@@ -149,7 +199,9 @@ async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
       if (!section || !headerIndex) return; // preamble before the first section title - not data
 
       const sizeValue = cellValue(row, headerIndex, 'size', columnHeaderByField);
-      if (SUMMARY_ROW_LABELS.has(normalizeHeader(sizeValue))) return; // TOTAL/TARGET/... row
+      const thickValue = dimensionCell(row, headerIndex, 'thick');
+      // TOTAL/TARGET/... row - the label sits under SIZE (or THICK on a sheet without SIZE)
+      if (SUMMARY_ROW_LABELS.has(normalizeHeader(sizeValue)) || SUMMARY_ROW_LABELS.has(normalizeHeader(thickValue))) return;
 
       const machineCell = cellValue(row, headerIndex, 'machine_operator', columnHeaderByField);
       if (machineCell != null && String(machineCell).trim() !== '') {
@@ -164,6 +216,9 @@ async function parseMachineWiseWorkbook(filePath, columnHeaderByField) {
         customerName: cellValue(row, headerIndex, 'customer_name', columnHeaderByField),
         itemCode: cellValue(row, headerIndex, 'item_code', columnHeaderByField),
         size: sizeValue,
+        thick: thickValue,
+        width: dimensionCell(row, headerIndex, 'width'),
+        length: dimensionCell(row, headerIndex, 'length'),
         quantity: cellValue(row, headerIndex, 'quantity', columnHeaderByField),
         remarks: cellValue(row, headerIndex, 'remarks', columnHeaderByField),
         lotNo: cellValue(row, headerIndex, 'lot_no', columnHeaderByField),
@@ -209,6 +264,7 @@ async function validateExcel(filePath, originalName) {
 
     return await validateAndStage(parsedRows, totalRows, columnHeaderByField, requiredFields, {
       sourceLabel: originalName,
+      source: 'file',
       noRowsMessage:
         'No "PROCESS PLAN MACHINE WISE ... SHIFT AS ON ..." section was found, or it had no order rows - check this is the right file/sheet.',
     });
@@ -234,9 +290,13 @@ function pick(obj, keys) {
  * split, no section title to detect). The API has no concept of shift at all - shiftPeriod is
  * left null here and resolved later, from the shift the user picks at confirm time
  * (confirmImport's shiftIdForPeriod falls back to that explicit shiftId whenever a row's own
- * shiftPeriod is null). coilNo, UniqueID and LineId are part of the real response but aren't
- * mapped to anything - there's no lot_no (or other) equivalent for coilNo, and the other two are
- * just the source system's own bookkeeping ids. */
+ * shiftPeriod is null). Thick / Width / Length are stored as-is on machine_planning.thick / width /
+ * length (an older-format row that still sends one combined Size is split into them), LotNo on
+ * machine_planning.lot_no. coilNo is
+ * part of the real response but isn't mapped - coil_no is captured by the operator via Coil Info.
+ * UniqueID and LineId are the source system's own ids for the line; they're kept exactly as
+ * received (machine_planning.ext_unique_id / ext_line_id, backend only) because the produced-qty
+ * update API needs them back on Release to Inventory. */
 function mapExternalRowToParsedRow(row, index, date) {
   return {
     rowNumber: index + 1,
@@ -249,19 +309,24 @@ function mapExternalRowToParsedRow(row, index, date) {
       priority: pick(row, ['priority', 'Priority']),
       customerName: pick(row, ['customer', 'Customer', 'customerName', 'customer_name']),
       itemCode: pick(row, ['item', 'Item', 'itemCode', 'item_code']),
-      size: pick(row, ['size', 'Size']),
+      thick: pick(row, ['Thick', 'thick', 'THICK', 'Thickness', 'thickness']), // -> machine_planning.thick
+      width: pick(row, ['Width', 'width', 'WIDTH']), // -> machine_planning.width
+      length: pick(row, ['Length', 'length', 'LENGTH']), // -> machine_planning.length
+      size: pick(row, ['Size', 'size', 'SIZE']), // old combined format - only split when the three are absent
       quantity: pick(row, ['quantity', 'qty', 'Quantity']),
       remarks: pick(row, ['remarks', 'Remarks']),
-      lotNo: pick(row, ['lotNo', 'lot_no', 'LotNo']),
+      lotNo: pick(row, ['LotNo', 'lotNo', 'LotNO', 'lotno', 'lot_no', 'Lot_No']), // -> machine_planning.lot_no
       division: pick(row, ['division', 'Division']),
       doDateRaw: pick(row, ['doDate', 'do_date', 'DoDate']),
       sourceOrderNo: pick(row, ['orderNo', 'OrderNo', 'order_no']),
+      extUniqueId: pick(row, ['UniqueID', 'UniqueId', 'uniqueId', 'uniqueID', 'unique_id']),
+      extLineId: pick(row, ['LineId', 'LineID', 'lineId', 'lineID', 'line_id']),
     },
   };
 }
 
 /**
- * Calls the external "Schedule Details API" (GET {PRODUCTION_PLAN_API_URL}?date=YYYY-MM-DD) as
+ * Calls the external "Schedule Details API" (GET {PRODUCTION_PLAN_API_URL}/YYYY-MM-DD) as
  * an alternative to uploading an Excel file - same validate-then-confirm flow either way, this
  * just supplies the "parsedRows" differently. The API only takes a date (it has no concept of
  * shift - the user picks that at confirm time) and returns { success, message, Details: [...] },
@@ -273,34 +338,45 @@ async function fetchExternalPlan({ date }) {
     throw ApiError.badRequest('External Production Plan API is not configured. Use Excel upload instead.');
   }
 
-  const url = new URL(env.productionPlanApi.url);
-  url.searchParams.set('date', date);
+  // Real contract: the date is a path segment - GET {url}/YYYY-MM-DD
+  // (e.g. https://192.168.1.205/IOTAPI/GetScheduleDetails/2026-11-18), not a query param.
+  const url = new URL(`${env.productionPlanApi.url.replace(/\/+$/, '')}/${encodeURIComponent(date)}`);
 
   const headers = { Accept: 'application/json' };
   if (env.productionPlanApi.token) {
     headers.Authorization = `Bearer ${env.productionPlanApi.token}`;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), env.productionPlanApi.timeoutMs);
-
   let response;
   try {
-    response = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+    response = await httpGet(url, {
+      headers,
+      timeoutMs: env.productionPlanApi.timeoutMs,
+      allowInsecureTls: env.productionPlanApi.allowInsecureTls,
+    });
   } catch (err) {
-    if (err.name === 'AbortError') throw ApiError.internal('External Production Plan API timed out.');
-    logger.error('External Production Plan API request failed', { error: err.message });
-    throw ApiError.internal('Could not reach the external Production Plan API.');
-  } finally {
-    clearTimeout(timeout);
+    if (err.code === 'HTTP_TIMEOUT') throw ApiError.internal('External Production Plan API timed out.');
+    // Log the real low-level reason (self-signed cert, ECONNREFUSED, ...) - not just "failed".
+    logger.error('External Production Plan API request failed', { url: url.toString(), code: err.code, error: err.message });
+    throw ApiError.internal(
+      isCertError(err)
+        ? 'Production Plan API certificate was rejected (self-signed?). Set PRODUCTION_PLAN_API_ALLOW_INSECURE_TLS=true on the server.'
+        : 'Could not reach the external Production Plan API.'
+    );
   }
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     logger.error('External Production Plan API returned an error status', { status: response.status });
     throw ApiError.internal(`External Production Plan API returned an error (${response.status}).`);
   }
 
-  const body = await response.json();
+  let body;
+  try {
+    body = JSON.parse(response.body);
+  } catch {
+    logger.error('External Production Plan API returned non-JSON', { body: response.body.slice(0, 200) });
+    throw ApiError.internal('External Production Plan API returned an unexpected response format.');
+  }
   const rawRows = Array.isArray(body)
     ? body
     : Array.isArray(body?.Details)
@@ -323,17 +399,18 @@ async function fetchExternalPlan({ date }) {
 
   return validateAndStage(parsedRows, parsedRows.length, columnHeaderByField, requiredFields, {
     sourceLabel: `External API (${date})`,
+    source: 'api',
     noRowsMessage: `The external Production Plan API returned no rows for ${date}.`,
   });
 }
 
-async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requiredFields, { sourceLabel, noRowsMessage }) {
+async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requiredFields, { sourceLabel, source, noRowsMessage }) {
   const importId = crypto.randomUUID();
 
   try {
     if (!totalRows) {
       const errors = [{ row_no: 1, column_name: null, error_message: noRowsMessage, raw_data: null }];
-      await stageResult(importId, { fileName: sourceLabel, validRows: [], errors });
+      await stageResult(importId, { fileName: sourceLabel, source, validRows: [], errors });
       return { importId, status: 'ValidationFailed', totalRows: 0, validRows: 0, invalidRows: 1 };
     }
 
@@ -384,7 +461,11 @@ async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requ
         rowErrors.push({ rowNo: rowNumber, columnName: columnHeaderByField.get('machine_operator') || 'Machine', message: 'Machine code is required' });
       }
 
+      const { dims, errors: dimErrors } = resolveDimensions(raw);
+      rowErrors.push(...dimErrors.map((e) => ({ rowNo: rowNumber, ...e })));
+
       for (const field of requiredFields) {
+        if (field === 'size' && hasDimensions(dims)) continue; // given as THICK / WIDTH / LENGTH
         const v = raw[RAW_KEY_BY_FIELD[field] ?? field];
         if (v == null || String(v).trim() === '') {
           rowErrors.push({
@@ -436,7 +517,9 @@ async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requ
         machineCode: machine.machine_code,
         operatorName,
         division: raw.division ? String(raw.division).trim() : null,
-        size: raw.size ? String(raw.size).trim() : null,
+        thick: dims.thick,
+        width: dims.width,
+        length: dims.length,
         lotNo: raw.lotNo ? String(raw.lotNo).trim() : null,
         remarks: raw.remarks ? String(raw.remarks).trim() : null,
         quantity,
@@ -445,10 +528,13 @@ async function validateAndStage(parsedRows, totalRows, columnHeaderByField, requ
         scheduleDate: sectionDate,
         doDate: parseFlexibleDate(raw.doDateRaw),
         sourceOrderNo: raw.sourceOrderNo ? String(raw.sourceOrderNo).trim() : null,
+        // External API only (undefined for Excel) - stored verbatim, never shown in the UI.
+        extUniqueId: raw.extUniqueId != null ? String(raw.extUniqueId) : null,
+        extLineId: raw.extLineId != null ? String(raw.extLineId) : null,
       });
     }
 
-    await stageResult(importId, { fileName: sourceLabel, validRows, errors });
+    await stageResult(importId, { fileName: sourceLabel, source, validRows, errors });
 
     const status = validRows.length > 0 ? 'Validated' : 'ValidationFailed';
 
@@ -493,7 +579,9 @@ function buildRowView(entry, view) {
   const { validRows = [], errors = [] } = entry.staged;
   let rows;
   if (view === 'valid') {
-    rows = validRows;
+    // rowIndex = position in staged.validRows - the stable id the Upload screen's row checkboxes
+    // send back to confirmImport (sourceRowNo isn't unique across sheets of one workbook).
+    rows = validRows.map((r, rowIndex) => ({ ...r, rowIndex }));
   } else if (view === 'invalid') {
     rows = errors;
   } else {
@@ -606,13 +694,31 @@ async function buildTemplateWorkbookBuffer() {
   return workbook.xlsx.writeBuffer();
 }
 
-async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
+/**
+ * Applies the Upload screen's row selection to the staged valid rows. `selection` is
+ * { mode: 'only' | 'except', rowIndexes } - 'only' keeps just those rows, 'except' keeps all but
+ * those (so "everything selected, a few unticked" never has to send thousands of indexes).
+ * Omitted -> every valid row is imported, as before.
+ */
+function applySelection(validRows, selection) {
+  if (!selection) return validRows;
+  const picked = new Set(selection.rowIndexes || []);
+  return selection.mode === 'only'
+    ? validRows.filter((_, i) => picked.has(i))
+    : validRows.filter((_, i) => !picked.has(i));
+}
+
+async function confirmImport(importId, { orderDate, shiftId, selection }, userId, req) {
   if (!orderDate) throw ApiError.badRequest('Order Date is required');
   if (shiftId && !(await shiftRepository.findById(shiftId))) throw ApiError.badRequest('Invalid shift');
 
   const { stagedPath, staged } = await readStaged(importId);
-  const validRows = staged.validRows;
-  if (!validRows.length) throw ApiError.badRequest('There are no valid rows to import');
+  if (!staged.validRows.length) throw ApiError.badRequest('There are no valid rows to import');
+  const selectedRows = applySelection(staged.validRows, selection);
+  if (!selectedRows.length) throw ApiError.badRequest('Select at least one row to import');
+  // The Schedule Date picked on the Upload screen applies to every imported row - Excel or API -
+  // overriding whatever date the sheet/API carried, so the plan can be moved to another day.
+  const validRows = selectedRows.map((r) => ({ ...r, scheduleDate: orderDate }));
 
   const [autoDayShift, autoNightShift] = await Promise.all([
     shiftRepository.findByPeriodDescription('day'),
@@ -650,8 +756,8 @@ async function confirmImport(importId, { orderDate, shiftId }, userId, req) {
 
     const itemsSeen = new Map();
     for (const r of validRows) {
-      const key = JSON.stringify([r.itemCode, r.size || '']);
-      if (!itemsSeen.has(key)) itemsSeen.set(key, { itemCode: r.itemCode, size: r.size });
+      const key = JSON.stringify([r.itemCode, r.thick ?? null, r.width ?? null, r.length ?? null]);
+      if (!itemsSeen.has(key)) itemsSeen.set(key, { itemCode: r.itemCode, thick: r.thick, width: r.width, length: r.length });
     }
     await itemRepository.ensureExist([...itemsSeen.values()], connection);
 

@@ -68,18 +68,42 @@ const env = {
     url: process.env.COIL_LOOKUP_API_URL || '',
     apiKey: process.env.COIL_LOOKUP_API_KEY || '',
     timeoutMs: parseInt(process.env.COIL_LOOKUP_API_TIMEOUT_MS || '8000', 10),
+    // The plant IOT API is HTTPS with a self-signed certificate, which Node rejects by default.
+    allowInsecureTls: process.env.COIL_LOOKUP_ALLOW_INSECURE_TLS === 'true',
   },
 
   // Optional feature, same pattern as coilLookup above - if PRODUCTION_PLAN_API_URL isn't set,
   // fetchExternalPlan() throws a plain "not configured" error instead of the Upload Production
   // Order screen's "Fetch from API" option silently doing nothing. The real API ("Schedule
-  // Details API") is called as GET {url}?date=YYYY-MM-DD with a static token - exact header name
+  // Details API") is called as GET {url}/YYYY-MM-DD with a static token - exact header name
   // TBD, assumed Authorization: Bearer <token> until confirmed.
   productionPlanApi: {
     url: process.env.PRODUCTION_PLAN_API_URL || '',
     token: process.env.PRODUCTION_PLAN_API_TOKEN || '',
     // A day's plan can run to thousands of rows - 60s default leaves room for a slow upstream.
     timeoutMs: parseInt(process.env.PRODUCTION_PLAN_API_TIMEOUT_MS || '60000', 10),
+    // Same as coilLookup.allowInsecureTls - for a third-party API with a self-signed HTTPS cert.
+    allowInsecureTls: process.env.PRODUCTION_PLAN_API_ALLOW_INSECURE_TLS === 'true',
+  },
+
+  // Reports a line item's produced quantity back to the external scheduling software when its Last
+  // Piece inspection is released to inventory: POST {url}/{division}
+  // (e.g. https://192.168.1.205/IOTAPI/PostScheduleFromIoT/TRD). Optional - left blank, releases
+  // still work and the call simply stays PENDING until it's configured (see
+  // externalProducedQtySync.service.js). Token falls back to the Production Plan API's, since both
+  // are the same IOTAPI host.
+  producedQtyApi: {
+    // Feature flag - the external call is made on Release to Inventory only when this is 'true'.
+    // Off: releases never queue a report, nothing is sent, and the retry loop doesn't run.
+    enabled: process.env.PRODUCED_QTY_API_ENABLED === 'true',
+    url: process.env.PRODUCED_QTY_API_URL || '',
+    token: process.env.PRODUCED_QTY_API_TOKEN || process.env.PRODUCTION_PLAN_API_TOKEN || '',
+    timeoutMs: parseInt(process.env.PRODUCED_QTY_API_TIMEOUT_MS || '15000', 10),
+    allowInsecureTls: process.env.PRODUCED_QTY_API_ALLOW_INSECURE_TLS === 'true',
+    // Background retry of FAILED/PENDING calls: how often, and how many automatic attempts before
+    // it stops and waits for a manual "Retry" from the inspection screen.
+    retryIntervalMs: parseInt(process.env.PRODUCED_QTY_API_RETRY_INTERVAL_MS || '300000', 10),
+    maxAutoAttempts: parseInt(process.env.PRODUCED_QTY_API_MAX_AUTO_ATTEMPTS || '10', 10),
   },
 
   // Where the frontend actually lives - used to build the reset-password link in the forgot-

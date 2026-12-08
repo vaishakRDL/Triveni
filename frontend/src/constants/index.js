@@ -135,3 +135,8 @@ export const PERMISSIONS = {
   SYSTEM_SETTINGS_VIEW: 'system_settings.view',
   SYSTEM_SETTINGS_MANAGE: 'system_settings.manage',
 };
+
+// Vertical space MainLayout takes around every page: app-bar Toolbar (64) + main padding (24 top
+// and bottom) + Footer (mt 32 + its own ~37). A page sized to calc(100vh - this) fits the screen
+// exactly, so only its inner grid scrolls instead of the whole page.
+export const PAGE_CHROME_PX = 64 + 24 * 2 + 32 + 37;

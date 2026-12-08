@@ -12,6 +12,7 @@ const mqttClientService = require('./services/mqttClient.service');
 const jsonDataSourceService = require('./services/jsonDataSource.service');
 const systemSettingService = require('./services/systemSetting.service');
 const websocketService = require('./services/websocket.service');
+const externalProducedQtySync = require('./services/externalProducedQtySync.service');
 
 async function start() {
   try {
@@ -34,6 +35,8 @@ async function start() {
     logger.error('Failed to apply persisted data source setting on startup - leaving both sources unstarted', { error: err.message });
   }
 
+  externalProducedQtySync.startRetryLoop();
+
   process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection', { reason: reason?.message || reason });
   });
@@ -41,6 +44,7 @@ async function start() {
     logger.info('SIGTERM received, shutting down gracefully');
     mqttClientService.stop();
     jsonDataSourceService.stop();
+    externalProducedQtySync.stopRetryLoop();
     server.close(() => process.exit(0));
   });
 }

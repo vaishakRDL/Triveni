@@ -9,6 +9,7 @@ import FilterBar from '../../components/common/FilterBar';
 import DataTable from '../../components/common/DataTable';
 import ReleaseHoldDialog from '../../components/inventory/ReleaseHoldDialog';
 import { useStockHolds } from '../../hooks/useInventory';
+import { dimensionColumns } from '../../utils/dimensions';
 
 /** Every quantity currently sitting on hold (Stock Hold action from the Stock tab), with a
  * Release action per row - "Stock Release" from the spec. */
@@ -20,7 +21,7 @@ export default function HoldsPage() {
   const columns = [
     { key: 'hold_no', label: 'Hold No' },
     { key: 'item_code', label: 'Item' },
-    { key: 'size', label: 'Size', render: (row) => row.size || '—' },
+    ...dimensionColumns(),
     { key: 'lot_no', label: 'Batch', render: (row) => row.lot_no || '—' },
     { key: 'warehouse_code', label: 'Location', render: (row) => `${row.warehouse_code} / ${row.location_code}` },
     { key: 'quantity', label: 'Quantity' },

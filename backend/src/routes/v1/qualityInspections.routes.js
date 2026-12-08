@@ -36,5 +36,6 @@ router.delete('/:id/defects/:defectId', requirePermission(PERMISSIONS.QUALITY_IN
 router.post('/:id/decision', requirePermission(PERMISSIONS.QUALITY_INSPECT), validate(decisionSchema), controller.recordDecision);
 router.post('/:id/reopen', requirePermission(PERMISSIONS.QUALITY_INSPECT), controller.reopen);
 router.post('/:id/release', requirePermission(PERMISSIONS.QUALITY_INSPECT), controller.release);
+router.post('/:id/external-sync', requirePermission(PERMISSIONS.QUALITY_INSPECT), controller.retryExternalSync);
 
 module.exports = router;

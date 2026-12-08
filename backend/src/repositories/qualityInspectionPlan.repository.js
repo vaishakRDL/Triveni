@@ -13,11 +13,12 @@ async function findById(id, connection = pool) {
 
 /**
  * Plan lookup for starting an inspection, in order of specificity:
- *   1. This exact customer + item (the level plans are meant to be created at going forward -
- *      see qualityInspectionPlan.validator.js, which requires both on a new plan)
- *   2. This item, no customer tied to the plan (legacy plans created before customer_id existed)
- *   3. Fully generic - customer_id AND item_code both NULL (e.g. "Slitting Line Inspection")
- * customerId is a best-effort resolution of the lot's free-text customer_name (see
+ *   1. Customer + Item - this exact customer + item
+ *   2. Item only - this item, no customer tied to the plan
+ *   3. General - customer_id AND item_code both NULL, the common fallback for any lot
+ * All three scopes can be created from the plan builder (see qualityInspectionPlan.validator.js);
+ * plans created before that (customer+item only, plus older item-only/generic rows) match the
+ * same way. customerId is a best-effort resolution of the lot's free-text customer_name (see
  * customer.repository.js#findByName) and is commonly null - tiers 2/3 are what keep matching
  * working for a lot whose customer isn't (yet, or ever) in the Customers master.
  */
@@ -54,6 +55,21 @@ async function findMatchingPlan(customerId, itemCode, inspectionType, connection
     common
   );
   return generic[0] || null;
+}
+
+/** Another active plan with exactly this scope (customer + item, either may be NULL) and type -
+ * `<=>` is MariaDB's NULL-safe equality, so a General plan (both NULL) compares equal to another
+ * General plan. Used to stop two active plans competing for the same tier, where findMatchingPlan
+ * would otherwise just silently pick the newest. */
+async function findActiveByScope({ customerId, itemCode, inspectionType, excludeId }, connection = pool) {
+  const [rows] = await connection.query(
+    `SELECT id, plan_name FROM quality_inspection_plans
+     WHERE customer_id <=> :customerId AND item_code <=> :itemCode AND inspection_type = :inspectionType
+       AND is_active = 1 AND id <> :excludeId
+     LIMIT 1`,
+    { customerId: customerId || null, itemCode: itemCode || null, inspectionType, excludeId: excludeId || 0 }
+  );
+  return rows[0] || null;
 }
 
 /** List view - includes active parameter count so the master screen can show it without a
@@ -183,6 +199,7 @@ async function replaceParameters(planId, parameters, connection) {
 module.exports = {
   findById,
   findMatchingPlan,
+  findActiveByScope,
   findAll,
   findParameters,
   create,

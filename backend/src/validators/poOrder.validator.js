@@ -6,6 +6,13 @@ const { z } = require('zod');
 const confirmImportSchema = z.object({
   orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'orderDate must be YYYY-MM-DD'),
   shiftId: z.number().int().positive().nullable().optional(),
+  // Which staged valid rows to import (indexes into the 'valid' row view). Omitted = all of them.
+  selection: z
+    .object({
+      mode: z.enum(['only', 'except']),
+      rowIndexes: z.array(z.number().int().nonnegative()).max(100000),
+    })
+    .optional(),
 });
 
 // Alternative to uploading an Excel file - fetches the plan from the external Production Plan

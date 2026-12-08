@@ -177,7 +177,7 @@ export default function OperatorLog() {
               {machine ? `${machine.machine_code} - ${machine.machine_name}` : ''} · {selectedShiftName || ''} · {date}
             </Typography>
 
-            <SectionCard icon={<SpeedIcon color="primary" />} title="Produced Qty">
+            <SectionCard icon={<SpeedIcon color="primary" />} title="Produced Sheets / Slits">
               {rowsLoading ? (
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
                   <CircularProgress size={24} />
@@ -196,7 +196,7 @@ export default function OperatorLog() {
                           <TableCell>Order No</TableCell>
                           <TableCell>Item</TableCell>
                           <TableCell>Qty</TableCell>
-                          <TableCell>Produced Qty</TableCell>
+                          <TableCell>Produced Sheets / Slits</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>

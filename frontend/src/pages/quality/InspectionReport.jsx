@@ -63,12 +63,14 @@ import {
   useRecordDecision,
   useReopenInspection,
   useReleaseToInventory,
+  useRetryExternalSync,
 } from '../../hooks/useQualityInspections';
 import { useInspectionPlan, useInspectionPlans } from '../../hooks/useQualityInspectionPlans';
 import { useDefectCatalog } from '../../hooks/useQualityDefectCatalog';
 import { useAttachments } from '../../hooks/useQualityAttachments';
 import { useInventoryTransactionByInspection } from '../../hooks/useInventory';
 import InventoryTransactionDialog from '../../components/inventory/InventoryTransactionDialog';
+import { formatDimensions } from '../../utils/dimensions';
 
 const EDITABLE_STATUSES = ['UNDER_INSPECTION', 'HOLD'];
 
@@ -141,7 +143,7 @@ function InventoryImpactPreview({ produced, accepted, rework, rejected, lotNo })
         </Typography>
       </Stack>
       <Grid container spacing={1.5} sx={{ mb: 1.5 }}>
-        <InfoField label="Production Quantity" value={producedNum} />
+        <InfoField label="Produced Sheets / Slits" value={producedNum} />
         <InfoField label="Accepted Quantity" value={acceptedNum} />
         <InfoField label="Rework Quantity" value={reworkNum} />
         <InfoField label="Rejected Quantity" value={rejectedNum} />
@@ -162,7 +164,7 @@ function InventoryImpactPreview({ produced, accepted, rework, rejected, lotNo })
       </Grid>
       {overCommitted && (
         <Alert severity="error" sx={{ mt: 1.5 }}>
-          Accepted + Rework + Rejected cannot exceed the produced quantity ({producedNum}).
+          Accepted + Rework + Rejected cannot exceed the produced sheets / slits ({producedNum}).
         </Alert>
       )}
     </Paper>
@@ -199,7 +201,12 @@ export default function InspectionReport() {
   // present the wrong plan's checklist as if it applied here (the exact fix for e.g. Plan #1: named
   // "CR Final Inspection" but edited to item_code HR - a CR inspection linked to it should not go
   // on showing HR's parameters).
-  const planStale = plan && plan.item_code !== inspection?.item_code;
+  // Only a scope the plan actually has can go stale: an Item-only plan has no customer, and a
+  // General plan has neither - its NULL item_code means "any item", not a mismatch.
+  const planStale =
+    !!plan &&
+    ((!!plan.item_code && plan.item_code !== inspection?.item_code) ||
+      (!!plan.customer_id && normName(plan.customer_name) !== normName(inspection?.customer_name)));
   // If this inspection started before a matching Inspection Plan existed (inspection_plan_id is
   // null), or the one it linked to has since drifted to a different item (planStale, above), look
   // for a plan that actually matches now - same 3-tier rule the backend uses at creation time (see
@@ -235,6 +242,7 @@ export default function InspectionReport() {
   const recordDecision = useRecordDecision(inspectionId);
   const reopen = useReopenInspection(inspectionId);
   const release = useReleaseToInventory(inspectionId);
+  const retrySync = useRetryExternalSync(inspectionId);
   const { data: releasedTransaction } = useInventoryTransactionByInspection(
     inspection?.released_to_inventory ? inspectionId : null
   );
@@ -501,9 +509,13 @@ export default function InspectionReport() {
         <Grid container spacing={2.5}>
           <InfoField label="Order No" value={inspection.order_no} />
           <InfoField label="Lot No" value={inspection.lot_no} />
-          <InfoField label="Item + Size" value={`${inspection.item_code}${inspection.size ? ` / ${inspection.size}` : ''}`} />
+          <InfoField label="Item + Size" value={`${inspection.item_code}${formatDimensions(inspection) ? ` / ${formatDimensions(inspection)}` : ''}`} />
           <InfoField label="Machine" value={`${inspection.machine_code} - ${inspection.machine_name}`} />
-          <InfoField label="Quantity Produced" value={inspection.quantity_produced} />
+          <InfoField label="Produced Sheets / Slits" value={inspection.quantity_produced} />
+          <InfoField
+            label="Produced Weight (kg)"
+            value={inspection.produced_weight != null ? Number(inspection.produced_weight).toFixed(2) : '—'}
+          />
           <InfoField label="Inspection Date" value={dayjs(inspection.inspection_datetime).format('DD-MMM-YYYY HH:mm')} />
         </Grid>
         <Collapse in={detailsExpanded}>
@@ -511,7 +523,7 @@ export default function InspectionReport() {
             {inspection.coil_no && <InfoField label="Coil No" value={inspection.coil_no} />}
             {inspection.grade && <InfoField label="Grade" value={inspection.grade} />}
             {inspection.coil_size && <InfoField label="Coil Size" value={inspection.coil_size} />}
-            {inspection.coil_wt != null && <InfoField label="Coil Wt (T)" value={inspection.coil_wt} />}
+            {inspection.coil_wt != null && <InfoField label="Coil Wt (kg)" value={inspection.coil_wt} />}
             <InfoField label="Operator" value={inspection.operator_name} />
             <InfoField label="Shift" value={inspection.shift_name} />
             <InfoField label="Stage" value={STAGE_LABELS[inspection.stage] || inspection.stage} />
@@ -559,8 +571,8 @@ export default function InspectionReport() {
             </Button>
           }
         >
-          This inspection is {QUALITY_STATUS_LABELS[inspection.status]}. Release the accepted quantity ({inspection.quantity_accepted ?? 0}
-          ) to Finished Goods Store when ready.
+          This inspection is {QUALITY_STATUS_LABELS[inspection.status]}. Release the accepted quantity ({inspection.quantity_accepted ?? 0} sheets / slits) to Finished Goods Store
+          when ready.
         </Alert>
       )}
       {release.isError && (
@@ -586,8 +598,41 @@ export default function InspectionReport() {
             )
           }
         >
-          ✓ {inspection.quantity_accepted} units released to Finished Goods Store
+          ✓ {inspection.quantity_accepted} sheets / slits released to Finished Goods Store
           {releasedTransaction ? ` (${releasedTransaction.transaction_no})` : ''}
+        </Alert>
+      )}
+
+      {!!inspection.released_to_inventory && inspection.ext_sync_status === 'SENT' && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          Produced Qty ({inspection.quantity_accepted}) updated in the external system
+          {inspection.ext_synced_at ? ` on ${dayjs(inspection.ext_synced_at).format('DD-MMM-YYYY HH:mm')}` : ''}.
+        </Alert>
+      )}
+      {!!inspection.released_to_inventory && inspection.ext_sync_enabled && inspection.ext_sync_status !== 'SENT' && (
+        <Alert
+          severity={inspection.ext_sync_status === 'FAILED' ? 'error' : 'warning'}
+          sx={{ mb: 3 }}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              startIcon={<ReplayIcon />}
+              onClick={() => retrySync.mutate()}
+              disabled={retrySync.isPending || inspection.ext_sync_status === 'SENDING'}
+            >
+              {inspection.ext_sync_status ? 'Retry' : 'Send'}
+            </Button>
+          }
+        >
+          {inspection.ext_sync_status === 'FAILED'
+            ? `Produced Qty could not be updated in the external system (attempt ${inspection.ext_sync_attempts}): ${inspection.ext_sync_error || 'unknown error'}. Stock release is not affected - it will retry automatically.`
+            : inspection.ext_sync_status === 'SENDING'
+              ? 'Updating Produced Qty in the external system…'
+              : inspection.ext_sync_status === 'PENDING'
+                ? `Produced Qty update to the external system is pending${inspection.ext_sync_error ? ` (${inspection.ext_sync_error})` : ''}.`
+                : 'Produced Qty has not been sent to the external system (released while the integration was off).'}
+          {retrySync.isError && ` — ${retrySync.error.response?.data?.message || 'Retry failed'}`}
         </Alert>
       )}
 

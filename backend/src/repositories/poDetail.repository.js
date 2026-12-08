@@ -1,10 +1,13 @@
 const { pool } = require('../config/database');
+const { withProducedWeight } = require('../utils/producedWeight');
 
 // item_code is free text straight from the Excel row - there's no items-master join or FK backing
 // it, so no compatibility/data-quality check happens on it at all.
 const BASE_SELECT = `
   SELECT mpd.*, po.order_no, po.priority AS order_priority,
-         m.machine_code, m.machine_name, s.shift_code, s.shift_name
+         m.machine_code, m.machine_name, m.machine_type, s.shift_code, s.shift_name,
+         -- Produced Date: the day a COMPLETED row was finished (null while still pending).
+         IF(mpd.production_status = 'COMPLETED', DATE(mpd.production_end_at), NULL) AS produced_date
   FROM machine_planning mpd
   JOIN production_order po ON po.id = mpd.order_id
   LEFT JOIN machines m ON m.id = mpd.machine_id
@@ -24,7 +27,9 @@ async function bulkInsert(rows, connection) {
     r.priority,
     r.itemCode,
     r.division,
-    r.size,
+    r.thick ?? null,
+    r.width ?? null,
+    r.length ?? null,
     r.lotNo,
     r.quantity,
     r.scheduleDate,
@@ -34,10 +39,13 @@ async function bulkInsert(rows, connection) {
     r.operatorName,
     r.remarks ?? null,
     r.sourceOrderNo ?? null,
+    r.extUniqueId ?? null,
+    r.extLineId ?? null,
   ]);
   await connection.query(
     `INSERT INTO machine_planning
-       (order_id, customer_name, priority, item_code, division, size, lot_no, quantity, schedule_date, do_date, shift_id, machine_id, operator_name, remarks, source_order_no)
+       (order_id, customer_name, priority, item_code, division, thick, width, length, lot_no, quantity, schedule_date, do_date, shift_id, machine_id, operator_name, remarks, source_order_no,
+        ext_unique_id, ext_line_id)
      VALUES ?`,
     [values]
   );
@@ -45,12 +53,12 @@ async function bulkInsert(rows, connection) {
 
 async function findByOrder(orderId) {
   const [rows] = await pool.query(`${BASE_SELECT} WHERE mpd.order_id = :orderId ORDER BY mpd.id`, { orderId });
-  return rows;
+  return withProducedWeight(rows);
 }
 
 async function findById(id, connection = pool) {
   const [rows] = await connection.query(`${BASE_SELECT} WHERE mpd.id = :id`, { id });
-  return rows[0] || null;
+  return withProducedWeight(rows[0]) || null;
 }
 
 /** Rows with no Schedule Date/Shift (unassigned from the plan, though they keep whatever machine
@@ -71,7 +79,7 @@ async function findUnassigned({ orderId, orderDate, search } = {}) {
     params.search = `%${search}%`;
   }
   const [rows] = await pool.query(`${BASE_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY po.priority, mpd.id`, params);
-  return rows;
+  return withProducedWeight(rows);
 }
 
 /**
@@ -98,7 +106,62 @@ async function findByMachine({ machineId, scheduleDate, shiftId }, connection = 
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await connection.query(`${BASE_SELECT} ${where} ORDER BY m.machine_code, mpd.id`, params);
-  return rows;
+  return withProducedWeight(rows);
+}
+
+/**
+ * The Machine Planning view for one date (+ optional shift, + optional machine), with carry-
+ * forward: besides the rows planned for that slot (any status), it also returns every row still
+ * pending (production_status <> 'COMPLETED') that was planned for an EARLIER slot - an earlier
+ * date, or an earlier shift (by start_time) on the same date. So unfinished work automatically
+ * shows up on the current date/shift, while staying visible on its original date and every day in
+ * between, until it's completed. schedule_date/shift_id themselves are never rewritten - reports
+ * (planned vs actual, dashboard "today") keep reading the original plan.
+ *
+ * Carry-forward only applies when the viewed date is today or earlier - a future date shows just
+ * its own plan. A COMPLETED row shows only on its own scheduled date, with produced_date (the date
+ * it was completed) alongside. is_carried_forward marks rows pulled in from an earlier slot.
+ */
+async function findPlanWithCarryForward({ machineId, scheduleDate, shiftId }, connection = pool) {
+  const params = { scheduleDate };
+  let machineCond = 'mpd.machine_id IS NOT NULL';
+  if (machineId) {
+    machineCond = 'mpd.machine_id = :machineId';
+    params.machineId = machineId;
+  }
+
+  let ownSlot;
+  let earlierSlot;
+  if (shiftId) {
+    params.shiftId = shiftId;
+    ownSlot = 'mpd.schedule_date = :scheduleDate AND mpd.shift_id = :shiftId';
+    earlierSlot = `(mpd.schedule_date < :scheduleDate
+                    OR (mpd.schedule_date = :scheduleDate
+                        AND s.start_time < (SELECT start_time FROM shifts WHERE id = :shiftId)))`;
+  } else {
+    ownSlot = 'mpd.schedule_date = :scheduleDate';
+    earlierSlot = 'mpd.schedule_date < :scheduleDate';
+  }
+
+  const [rows] = await connection.query(
+    `SELECT mpd.*, po.order_no, po.priority AS order_priority,
+            m.machine_code, m.machine_name, m.machine_type, s.shift_code, s.shift_name,
+            IF(${ownSlot}, 0, 1) AS is_carried_forward,
+            IF(mpd.production_status = 'COMPLETED', DATE(mpd.production_end_at), NULL) AS produced_date
+     FROM machine_planning mpd
+     JOIN production_order po ON po.id = mpd.order_id
+     LEFT JOIN machines m ON m.id = mpd.machine_id
+     LEFT JOIN shifts s ON s.id = mpd.shift_id
+     WHERE mpd.schedule_date IS NOT NULL
+       AND ${machineCond}
+       AND ((${ownSlot})
+            OR (:scheduleDate <= CURDATE()
+                AND mpd.production_status <> 'COMPLETED'
+                AND ${earlierSlot}))
+     ORDER BY m.machine_code, is_carried_forward DESC, mpd.schedule_date, s.start_time, mpd.id`,
+    params
+  );
+  return withProducedWeight(rows);
 }
 
 /** Rows on this machine whose actual production activity overlaps a given real-time window - the
@@ -232,7 +295,7 @@ async function unassign(id, connection = pool) {
  * ignored in that case, per the MQTT spec). */
 async function findActiveByDeviceSlave({ deviceId, slaveId }, connection = pool) {
   const [rows] = await connection.query(
-    `SELECT mp.* FROM machine_planning mp
+    `SELECT mp.*, m.machine_type FROM machine_planning mp
      JOIN machines m ON m.id = mp.machine_id
      WHERE m.device_id = :deviceId AND m.slave_id = :slaveId AND mp.production_status = 'RUNNING'
      LIMIT 1`,
@@ -245,24 +308,26 @@ async function findActiveByDeviceSlave({ deviceId, slaveId }, connection = pool)
  * reports the running total for the current job, not a delta), so the WHERE guard
  * ":prodQty >= produced_qty" is what makes this idempotent: replaying the same reading, or a
  * stale/out-of-order one that arrives after a newer reading, is a no-op (0 rows affected) rather
- * than corrupting produced_qty or double-firing completion. Completion (produced >= planned) is
- * decided and stamped in the same statement, and the "WHERE ... production_status = 'RUNNING'"
+ * than corrupting produced_qty or double-firing completion. Completion (`complete` - Produced
+ * Weight reaching the planned Qty, decided by the caller via utils/producedWeight.js
+ * #reachesPlannedQty, since the weight needs Thick / Width / Length) is stamped in the same statement, and the "WHERE ... production_status = 'RUNNING'"
  * guard means a row can only ever complete once - a second message reaching the target quantity
  * (or arriving after completion) simply no-ops. Returns true if this reading was applied. */
-async function applyMqttProducedQty({ id, prodQty }, connection = pool) {
+async function applyMqttProducedQty({ id, prodQty, complete }, connection = pool) {
   const [result] = await connection.query(
     `UPDATE machine_planning
      SET produced_qty = :prodQty,
-         production_end_at = IF(:prodQty >= quantity, NOW(), production_end_at),
-         production_status = IF(:prodQty >= quantity, 'COMPLETED', production_status)
+         production_end_at = IF(:complete, NOW(), production_end_at),
+         production_status = IF(:complete, 'COMPLETED', production_status)
      WHERE id = :id AND production_status = 'RUNNING' AND :prodQty >= produced_qty`,
-    { id, prodQty }
+    { id, prodQty, complete: complete ? 1 : 0 }
   );
   return result.affectedRows > 0;
 }
 
-/** Saving Produced Qty completes a RUNNING, STOPPED or NOT_STARTED row only if the saved quantity
- * actually reaches the planned quantity - the same "reaches target" rule applyMqttProducedQty
+/** Saving Produced Qty completes a RUNNING, STOPPED or NOT_STARTED row only if `complete` is set -
+ * i.e. its Produced Weight at the saved quantity reaches the planned Qty (the caller decides this
+ * via utils/producedWeight.js#reachesPlannedQty) - the same "reaches target" rule applyMqttProducedQty
  * uses, so manual entry and MQTT agree on what "Completed" means. A manual Stop never completes a
  * row by itself; if the operator later corrects/finishes the tally on a STOPPED row up to the
  * planned quantity, saving that here is what completes it. NOT_STARTED is included because the
@@ -280,15 +345,15 @@ async function applyMqttProducedQty({ id, prodQty }, connection = pool) {
  * sees the *new* value from an earlier clause in the same statement - so production_end_at (which
  * still needs the original, pre-update production_status) is computed before production_status is
  * overwritten. Flipping this order silently breaks it (production_end_at would never be set). */
-async function updateProducedQty(id, producedQty, connection = pool) {
+async function updateProducedQty(id, producedQty, complete, connection = pool) {
   await connection.query(
     `UPDATE machine_planning
      SET produced_qty = :producedQty,
          production_start_at = COALESCE(production_start_at, NOW()),
-         production_end_at = IF(production_status IN ('RUNNING', 'NOT_STARTED') AND :producedQty >= quantity, NOW(), production_end_at),
-         production_status = IF(production_status IN ('RUNNING', 'STOPPED', 'NOT_STARTED') AND :producedQty >= quantity, 'COMPLETED', production_status)
+         production_end_at = IF(production_status IN ('RUNNING', 'NOT_STARTED') AND :complete, NOW(), production_end_at),
+         production_status = IF(production_status IN ('RUNNING', 'STOPPED', 'NOT_STARTED') AND :complete, 'COMPLETED', production_status)
      WHERE id = :id`,
-    { id, producedQty }
+    { id, producedQty, complete: complete ? 1 : 0 }
   );
 }
 
@@ -305,6 +370,7 @@ module.exports = {
   findById,
   findUnassigned,
   findByMachine,
+  findPlanWithCarryForward,
   findByMachineActualWindow,
   hasActiveProduction,
   findRunningByMachine,

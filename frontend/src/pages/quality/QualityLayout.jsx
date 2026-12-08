@@ -3,6 +3,11 @@ import Box from '@mui/material/Box';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
+import Paper from '@mui/material/Paper';
+import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import ListAltOutlinedIcon from '@mui/icons-material/ListAltOutlined';
+import BuildCircleOutlinedIcon from '@mui/icons-material/BuildCircleOutlined';
 import PageHeader from '../../components/common/PageHeader';
 import InspectionQueue from './InspectionQueue';
 import ObservationsList from './ObservationsList';
@@ -21,10 +26,10 @@ import CapaTracker from './CapaTracker';
 // ObservationsList.jsx component as before, just relabeled - "in-process" is the backend's
 // legacy inspection_type value, but the user-facing name for this concept is "Observation").
 const TABS = [
-  { value: 'inspection', label: 'Inspection', Component: InspectionQueue },
-  { value: 'observation', label: 'Observation', Component: ObservationsList },
-  { value: 'inspections', label: 'All Inspections', Component: InspectionList },
-  { value: 'capa', label: 'CAPA Tracker', Component: CapaTracker },
+  { value: 'inspection', label: 'Inspection', icon: <PendingActionsOutlinedIcon fontSize="small" />, Component: InspectionQueue },
+  { value: 'observation', label: 'Observation', icon: <VisibilityOutlinedIcon fontSize="small" />, Component: ObservationsList },
+  { value: 'inspections', label: 'All Inspections', icon: <ListAltOutlinedIcon fontSize="small" />, Component: InspectionList },
+  { value: 'capa', label: 'CAPA Tracker', icon: <BuildCircleOutlinedIcon fontSize="small" />, Component: CapaTracker },
 ];
 
 export default function QualityLayout() {
@@ -39,21 +44,38 @@ export default function QualityLayout() {
       <PageHeader
         icon={<FactCheckIcon />}
         title="Quality"
-        subtitle="First Piece, Observations and Last Piece Inspection before a lot is released to inventory"
+        // subtitle="First Piece, Observations and Last Piece Inspection before a lot is released to inventory"
       />
 
-      <Tabs
-        value={activeTab}
-        onChange={(e, value) => setSearchParams({ tab: value })}
-        variant="scrollable"
-        scrollButtons="auto"
-        allowScrollButtonsMobile
-        sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
-      >
-        {TABS.map((t) => (
-          <Tab key={t.value} value={t.value} label={t.label} />
-        ))}
-      </Tabs>
+      {/* Segmented "pill" tab bar - the active tab is a filled chip instead of an underline. */}
+      <Paper variant="outlined" sx={{ p: 0.75, mb: 3, display: 'inline-flex', maxWidth: '100%' }}>
+        <Tabs
+          value={activeTab}
+          onChange={(e, value) => setSearchParams({ tab: value })}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          TabIndicatorProps={{ style: { display: 'none' } }}
+          sx={{
+            minHeight: 40,
+            '& .MuiTab-root': {
+              minHeight: 40,
+              px: 2,
+              borderRadius: 1.5,
+              textTransform: 'none',
+              fontWeight: 600,
+              color: 'text.secondary',
+              transition: 'background-color 0.15s ease, color 0.15s ease',
+              '&:hover': { bgcolor: 'action.hover' },
+            },
+            '& .MuiTab-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+          }}
+        >
+          {TABS.map((t) => (
+            <Tab key={t.value} value={t.value} label={t.label} icon={t.icon} iconPosition="start" />
+          ))}
+        </Tabs>
+      </Paper>
 
       {ActiveComponent && <ActiveComponent />}
     </Box>

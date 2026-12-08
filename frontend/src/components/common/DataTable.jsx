@@ -11,6 +11,8 @@ import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
+import { useRef } from 'react';
+import useAutoTableHeight from './useAutoTableHeight';
 
 /**
  * Generic, reusable server-driven data table.
@@ -19,6 +21,13 @@ import { alpha } from '@mui/material/styles';
  * maxHeight: optional (e.g. '60vh') - caps the table's own height with internal scrolling and a
  * sticky header, instead of a long row list pushing the whole page down. Omit for the default
  * (grows with its content) - most lists don't need this; it's for long single-screen queues.
+ * fillHeight: stretch to fill a fixed-height flex-column parent - rows scroll inside, the header
+ * row stays sticky and the pagination bar stays pinned underneath (see MasterPage.jsx).
+ * autoHeight (default true, used when neither of the above is set): the grid sizes itself to the
+ * screen space left for it (useAutoTableHeight) - a long list scrolls inside the grid with a
+ * sticky header while the page, its header/filters/actions and the pagination bar stay put. A
+ * short list is unaffected (it's only a max-height). Not applied inside dialogs, which scroll
+ * their own content. Pass autoHeight={false} to opt a grid out.
  */
 export default function DataTable({
   columns,
@@ -34,13 +43,28 @@ export default function DataTable({
   emptyMessage = 'No records found',
   tableSx,
   maxHeight,
+  fillHeight = false,
+  autoHeight = true,
 }) {
+  const containerRef = useRef(null);
+  const autoMaxHeight = useAutoTableHeight(containerRef, autoHeight && !maxHeight && !fillHeight);
+  const scrollsInside = !!maxHeight || fillHeight || autoMaxHeight != null;
+
   return (
-    <Paper variant="outlined">
-      <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto', ...(maxHeight ? { maxHeight, overflowY: 'auto' } : {}) }}>
+    <Paper variant="outlined" sx={fillHeight ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
+      <TableContainer
+        ref={containerRef}
+        sx={{
+          maxWidth: '100%',
+          overflowX: 'auto',
+          ...(maxHeight ? { maxHeight, overflowY: 'auto' } : {}),
+          ...(fillHeight ? { flex: 1, minHeight: 0, overflowY: 'auto' } : {}),
+          ...(autoMaxHeight != null ? { maxHeight: autoMaxHeight, overflowY: 'auto' } : {}),
+        }}
+      >
         <Table
           size="small"
-          stickyHeader={!!maxHeight}
+          stickyHeader={scrollsInside}
           sx={[
             {
               '& .MuiTableCell-root': { border: '1px solid', borderColor: 'divider' },
@@ -115,7 +139,7 @@ export default function DataTable({
         // (~360-400px) "Rows per page" + the select + "1-25 of 250" + the prev/next arrows don't
         // fit in one row. Scrolling it horizontally (rather than trying to force it to wrap, which
         // MUI's own toolbar layout resists) keeps the rest of the page from being forced wide too.
-        <Box sx={{ overflowX: 'auto' }}>
+        <Box sx={{ overflowX: 'auto', flexShrink: 0 }}>
           <TablePagination
             component="div"
             count={meta.total || 0}

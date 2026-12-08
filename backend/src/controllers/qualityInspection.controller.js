@@ -55,6 +55,12 @@ const release = asyncHandler(async (req, res) => {
   success(res, { message: 'Released to inventory', data: inspection });
 });
 
+const retryExternalSync = asyncHandler(async (req, res) => {
+  const inspection = await service.retryExternalSync(Number(req.params.id), req);
+  const sent = inspection.ext_sync_status === 'SENT';
+  success(res, { message: sent ? 'Produced Qty sent to external system' : 'External system update failed', data: inspection });
+});
+
 const downloadPdf = asyncHandler(async (req, res) => {
   await pdfService.generateInspectionPdf(Number(req.params.id), res);
 });
@@ -74,6 +80,7 @@ module.exports = {
   recordDecision,
   reopen,
   release,
+  retryExternalSync,
   downloadPdf,
   downloadExcel,
 };

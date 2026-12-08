@@ -2,12 +2,14 @@ const { z } = require('zod');
 
 const createItemSchema = z.object({
   itemCode: z.string().min(1).max(50),
-  size: z.string().max(50).optional().nullable(),
+  thick: z.coerce.number().positive().optional().nullable(),
+  width: z.coerce.number().positive().optional().nullable(),
+  length: z.coerce.number().positive().optional().nullable(), // empty = coil / slit
   itemName: z.string().min(1).max(150),
   uom: z.string().max(20).optional().nullable(),
 });
 
-// itemCode + size are immutable once created - not accepted on update, only the descriptive fields.
+// itemCode + thick/width/length are immutable once created - not accepted on update, only the descriptive fields.
 const updateItemSchema = z.object({
   itemName: z.string().min(1).max(150),
   uom: z.string().max(20).optional().nullable(),

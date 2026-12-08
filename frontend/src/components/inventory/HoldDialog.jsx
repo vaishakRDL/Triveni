@@ -4,10 +4,11 @@ import Stack from '@mui/material/Stack';
 import FormDialog from '../common/FormDialog';
 import ItemSizeField from './ItemSizeField';
 import LotNoField from './LotNoField';
+import { dimensionPayload } from '../../utils/dimensions';
 import WarehouseLocationField from './WarehouseLocationField';
 import { useHoldStock } from '../../hooks/useInventory';
 
-const emptyForm = { itemCode: '', size: '', lotNo: '', warehouseId: null, locationId: null, quantity: '', reason: '' };
+const emptyForm = { itemCode: '', thick: '', width: '', length: '', lotNo: '', warehouseId: null, locationId: null, quantity: '', reason: '' };
 
 /** Moves quantity from available to hold - total on-hand stock is unchanged, it just becomes
  * unavailable for dispatch/transfer until released (Stock Release, from the Holds tab). */
@@ -28,7 +29,7 @@ export default function HoldDialog({ open, onClose, initial }) {
   const submit = async () => {
     await hold.mutateAsync({
       itemCode: form.itemCode,
-      size: form.size || null,
+      ...dimensionPayload(form),
       lotNo: form.lotNo || null,
       warehouseId: form.warehouseId,
       locationId: form.locationId,
@@ -50,14 +51,21 @@ export default function HoldDialog({ open, onClose, initial }) {
       loading={hold.isPending}
       error={hold.isError && (hold.error.response?.data?.message || 'Could not place stock on hold')}
     >
-      <ItemSizeField itemCode={form.itemCode} size={form.size} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
+      <ItemSizeField itemCode={form.itemCode} thick={form.thick} width={form.width} length={form.length} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
       <WarehouseLocationField
         warehouseId={form.warehouseId}
         locationId={form.locationId}
         onChange={(v) => setForm((f) => ({ ...f, ...v }))}
       />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <LotNoField itemCode={form.itemCode} size={form.size} lotNo={form.lotNo} onChange={(lotNo) => setForm((f) => ({ ...f, lotNo }))} />
+        <LotNoField
+              itemCode={form.itemCode}
+              thick={form.thick}
+              width={form.width}
+              length={form.length}
+              lotNo={form.lotNo}
+              onChange={(lotNo, dims) => setForm((f) => ({ ...f, lotNo, ...dims }))}
+            />
         <TextField
           label="Quantity"
           type="number"

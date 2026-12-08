@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getSocket } from '../lib/socket';
+import { maskCustomer } from '../utils/customerVisibility';
 
 /**
  * Live replacement for polling on the Machine Planning screen. Joins the WebSocket room for one
@@ -24,13 +25,17 @@ export function useProductionSocket({ machineId, shiftId, scheduleDate }) {
 
     const join = () => socket.emit('join-machine', machineId);
 
-    const handleUpdate = (row) => {
+    const handleUpdate = (pushed) => {
+      // Same TRD customer masking as the API responses - the pushed row carries the real name.
+      const row = maskCustomer(pushed);
       queryClient.setQueryData(queryKey, (rows) => {
         if (!rows) return rows;
         const idx = rows.findIndex((r) => r.id === row.id);
         if (idx === -1) return rows;
         const next = [...rows];
-        next[idx] = row;
+        // Merge, not replace: the list row carries view-only fields (is_carried_forward) that
+        // the pushed row from findById does not.
+        next[idx] = { ...rows[idx], ...row };
         return next;
       });
     };
