@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seeds/seed.js",
+    "demo:build": "node scripts/buildDemoDatabase.js --reset",
     "build:exe": "node --experimental-require-module ./node_modules/@yao-pkg/pkg/lib-es5/bin.js . --targets node22-win-x64 --output dist/triveni-backend.exe --fallback-to-source",
     "pm2:start": "pm2 start ecosystem.config.js --only tiveni-backend",
     "pm2:stop": "pm2 stop tiveni-backend",

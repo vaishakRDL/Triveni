@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
+import Chip from '@mui/material/Chip';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import BlockIcon from '@mui/icons-material/Block';
@@ -18,8 +19,20 @@ import { useInspectionPlans, useDeleteInspectionPlan, useUpdateInspectionPlan } 
 
 const PLAN_COLUMNS = (onDeactivate, onActivate, navigate) => [
   { key: 'plan_name', label: 'Plan Name' },
+  {
+    key: 'scope',
+    label: 'Applies To',
+    render: (row) =>
+      row.customer_id ? (
+        <Chip size="small" label="Customer + Item" color="primary" variant="outlined" />
+      ) : row.item_code ? (
+        <Chip size="small" label="Item only" color="secondary" variant="outlined" />
+      ) : (
+        <Chip size="small" label="General" variant="outlined" />
+      ),
+  },
   { key: 'customer_name', label: 'Customer', render: (row) => row.customer_name || <em>Any customer</em> },
-  { key: 'item_code', label: 'Item Code', render: (row) => row.item_code || <em>Generic (any item)</em> },
+  { key: 'item_code', label: 'Item Code', render: (row) => row.item_code || <em>Any item</em> },
   { key: 'sample_size', label: 'Sample Size' },
   { key: 'parameter_count', label: 'Parameters' },
   {
@@ -44,12 +57,10 @@ const PLAN_COLUMNS = (onDeactivate, onActivate, navigate) => [
             </IconButton>
           </Tooltip>
         ) : (
-          <Tooltip title={row.customer_id && row.item_code ? 'Activate' : 'Edit this plan to add a customer/item before it can be reactivated'}>
-            <span>
-              <IconButton size="small" color="success" disabled={!row.customer_id || !row.item_code} onClick={() => onActivate(row)}>
-                <CheckCircleOutlineIcon fontSize="small" />
-              </IconButton>
-            </span>
+          <Tooltip title="Activate">
+            <IconButton size="small" color="success" onClick={() => onActivate(row)}>
+              <CheckCircleOutlineIcon fontSize="small" />
+            </IconButton>
           </Tooltip>
         )}
       </Stack>
@@ -74,11 +85,9 @@ export default function InspectionPlanList() {
   };
 
   // PUT /quality-inspection-plans/:id replaces the whole plan (header fields + its full parameter
-  // set, and requires a customer + item - see qualityInspectionPlan.validator.js), so reactivating
-  // means fetching the current plan first and resending it unchanged with isActive back to true.
-  // Legacy plans predating customer_id (see InspectionPlanBuilder.jsx) can't go through this
-  // shortcut - the Activate button is disabled for those and points at Edit instead, same
-  // constraint that page already enforces.
+  // set), so reactivating means fetching the current plan first and resending it unchanged with
+  // isActive back to true. Any scope (Customer + Item, Item only, General) can be reactivated; the
+  // backend refuses it with a message if another plan is already active for the same scope.
   const activate = async (row) => {
     const full = await getInspectionPlan(row.id);
     await updatePlan.mutateAsync({
@@ -107,7 +116,7 @@ export default function InspectionPlanList() {
     <Box>
       <PageHeader
         title="Inspection Plans"
-        subtitle="Configurable inspection parameters per customer + item, matched automatically when an inspection starts"
+        subtitle="Inspection parameters matched when an inspection starts: Customer + Item first, then Item only, then General"
         actions={
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/quality/inspection-plans/new')}>
             New Plan

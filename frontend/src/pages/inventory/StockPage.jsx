@@ -19,10 +19,11 @@ import TransferDialog from '../../components/inventory/TransferDialog';
 import AdjustmentDialog from '../../components/inventory/AdjustmentDialog';
 import HoldDialog from '../../components/inventory/HoldDialog';
 import { useInventorySummary, useBatchStock } from '../../hooks/useInventory';
+import { dimensionColumns } from '../../utils/dimensions';
 
 const SUMMARY_COLUMNS = [
   { key: 'item_code', label: 'Item' },
-  { key: 'size', label: 'Size', render: (row) => row.size || '—' },
+  ...dimensionColumns(),
   { key: 'available_qty', label: 'Available' },
   { key: 'reserved_qty', label: 'Reserved' },
   { key: 'hold_qty', label: 'On Hold' },
@@ -31,7 +32,7 @@ const SUMMARY_COLUMNS = [
 
 const BATCH_COLUMNS = [
   { key: 'item_code', label: 'Item' },
-  { key: 'size', label: 'Size', render: (row) => row.size || '—' },
+  ...dimensionColumns(),
   { key: 'lot_no', label: 'Batch / Lot', render: (row) => row.lot_no || '—' },
   { key: 'warehouse_name', label: 'Warehouse' },
   { key: 'location_code', label: 'Location' },

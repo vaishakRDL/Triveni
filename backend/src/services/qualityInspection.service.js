@@ -5,6 +5,7 @@ const customerRepository = require('../repositories/customer.repository');
 const qualityDefectCatalogRepository = require('../repositories/qualityDefectCatalog.repository');
 const qualityCapaRepository = require('../repositories/qualityCapa.repository');
 const inventoryService = require('./inventory.service');
+const externalProducedQtySync = require('./externalProducedQtySync.service');
 const { generateInspectionNo } = require('../utils/qualityInspectionNoGenerator');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 const ApiError = require('../utils/ApiError');
@@ -36,7 +37,9 @@ async function assembleDetail(inspection) {
 async function getById(id) {
   const inspection = await qualityInspectionRepository.findById(id);
   if (!inspection) throw ApiError.notFound('Quality inspection not found');
-  return assembleDetail(inspection);
+  const detail = await assembleDetail(inspection);
+  // Lets the inspection screen hide the external-sync banner/Retry when the flag is off.
+  return { ...detail, ext_sync_enabled: externalProducedQtySync.isEnabled() };
 }
 
 async function list(query) {
@@ -75,7 +78,9 @@ async function startInspection(machinePlanningId, stage, { inspectionType } = {}
   if (!lot) throw ApiError.notFound('Machine planning row not found');
   if (!lot.machine_id) throw ApiError.badRequest('This lot has no machine assigned yet');
 
-  if (stage === 'LPI' && Number(lot.produced_qty) < Number(lot.quantity)) {
+  // Completion itself is weight-based (see qualityInspection.repository.js#NEEDS_LPI_SQL), so the
+  // row's status is the single source of truth for "fully produced".
+  if (stage === 'LPI' && lot.production_status !== 'COMPLETED') {
     throw ApiError.badRequest('This lot is not yet fully produced');
   }
   if (stage === 'FPI' && !lot.production_start_at) {
@@ -110,7 +115,9 @@ async function startInspection(machinePlanningId, stage, { inspectionType } = {}
         orderNo: lot.source_order_no || lot.order_no,
         lotNo: lot.lot_no,
         itemCode: lot.item_code,
-        size: lot.size,
+        thick: lot.thick,
+        width: lot.width,
+        length: lot.length,
         itemName: lot.item_name,
         customerName: lot.customer_name,
         machineId: lot.machine_id,
@@ -229,7 +236,7 @@ async function recordDecision(inspectionId, data, req) {
   // quantity_produced there is always the lot's real final produced_qty, same as before.
   const produced = inspection.stage === 'FPI' ? Number(inspection.sample_size || 1) : Number(inspection.quantity_produced);
   if (accepted + rework + rejected > produced) {
-    throw ApiError.badRequest('Quantity accepted + rework + rejected cannot exceed quantity produced');
+    throw ApiError.badRequest('Quantity accepted + rework + rejected cannot exceed produced sheets / slits');
   }
   if (data.status === 'REJECTED' && !data.rejectionReason) {
     throw ApiError.badRequest('Rejection reason is required when the decision is Rejected');
@@ -324,17 +331,45 @@ async function releaseToInventory(inspectionId, req) {
   let transaction;
   await withTransaction(async (connection) => {
     transaction = await inventoryService.postQualityAcceptance(inspection, req, connection);
-    await qualityInspectionRepository.markReleased(inspectionId, req.user?.id, connection);
+    await qualityInspectionRepository.markReleased(inspectionId, req.user?.id, connection, {
+      queueExternalSync: externalProducedQtySync.isEnabled(),
+    });
   });
 
-  const updated = await getById(inspectionId);
   await auditService.fromRequest(req, {
     action: 'RELEASE',
     module: 'quality_inspection',
     recordId: inspectionId,
-    newValue: { itemCode: inspection.item_code, size: inspection.size, quantityReleased: qty, transactionNo: transaction.transaction_no },
+    newValue: { itemCode: inspection.item_code, thick: inspection.thick, width: inspection.width, length: inspection.length, quantityReleased: qty, transactionNo: transaction.transaction_no },
   });
+
+  // The stock release is committed at this point. Reporting Produced Qty to the external system
+  // happens after it - only when the PRODUCED_QTY_API_ENABLED flag is on - and never throws: a
+  // failure leaves the report FAILED for retry, it doesn't undo or fail the release.
+  if (externalProducedQtySync.isEnabled()) {
+    await externalProducedQtySync.syncInspection(inspectionId, { trigger: 'release' });
+  }
+
+  const updated = await getById(inspectionId);
   return { ...updated, inventoryTransaction: transaction };
+}
+
+/** Manual retry of the external Produced Qty report for an already-released inspection. A report
+ * that already went through is never sent again. */
+async function retryExternalSync(inspectionId, req) {
+  const inspection = await qualityInspectionRepository.findById(inspectionId);
+  if (!inspection) throw ApiError.notFound('Quality inspection not found');
+  if (!externalProducedQtySync.isEnabled()) {
+    throw ApiError.badRequest('External Produced Qty integration is disabled (PRODUCED_QTY_API_ENABLED)');
+  }
+  if (!inspection.released_to_inventory) throw ApiError.badRequest('Only an inspection released to inventory can be sent');
+  if (inspection.ext_sync_status === 'SENT') throw ApiError.conflict('Produced Qty has already been sent for this inspection');
+  // Released before this feature existed (no outbox row yet) - queue it now.
+  if (!inspection.ext_sync_status) await qualityInspectionRepository.queueExternalSync(inspectionId);
+
+  const result = await externalProducedQtySync.syncInspection(inspectionId, { trigger: `manual retry by user ${req.user?.id ?? '-'}` });
+  if (result === 'SKIPPED') throw ApiError.conflict('Produced Qty is being sent right now - refresh in a moment');
+  return getById(inspectionId);
 }
 
 module.exports = {
@@ -348,4 +383,5 @@ module.exports = {
   recordDecision,
   reopenForRework,
   releaseToInventory,
+  retryExternalSync,
 };

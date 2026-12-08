@@ -8,6 +8,7 @@ import FilterBar from '../../components/common/FilterBar';
 import DataTable from '../../components/common/DataTable';
 import InventoryTransactionDialog from '../../components/inventory/InventoryTransactionDialog';
 import { useInventoryTransactions } from '../../hooks/useInventory';
+import { dimensionColumns } from '../../utils/dimensions';
 
 const TYPE_LABELS = {
   QUALITY_ACCEPTANCE: 'Quality Acceptance',
@@ -34,7 +35,7 @@ const COLUMNS = [
   { key: 'transaction_no', label: 'Transaction No' },
   { key: 'transaction_type', label: 'Type', render: (row) => <Chip size="small" color={TYPE_COLORS[row.transaction_type]} label={TYPE_LABELS[row.transaction_type]} /> },
   { key: 'item_code', label: 'Item' },
-  { key: 'size', label: 'Size', render: (row) => row.size || '—' },
+  ...dimensionColumns(),
   { key: 'order_no', label: 'Order No', render: (row) => row.order_no || '—' },
   { key: 'coil_no', label: 'Coil No', render: (row) => row.coil_no || '—' },
   { key: 'lot_no', label: 'Lot No', render: (row) => row.lot_no || '—' },

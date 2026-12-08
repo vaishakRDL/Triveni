@@ -1,14 +1,14 @@
 const { pool, withTransaction } = require('../config/database');
 
-/** Items currently mapped to one customer, joined for display (code/name/size/uom) - ordered by
+/** Items currently mapped to one customer, joined for display (code/name/thick/width/length/uom) - ordered by
  * item_code the same way the Items master itself lists them. */
 async function findByCustomer(customerId, connection = pool) {
   const [rows] = await connection.query(
-    `SELECT ci.id, ci.item_id, i.item_code, i.item_name, i.size, i.uom
+    `SELECT ci.id, ci.item_id, i.item_code, i.item_name, i.thick, i.width, i.length, i.uom
      FROM customer_items ci
      JOIN items i ON i.id = ci.item_id
      WHERE ci.customer_id = :customerId
-     ORDER BY i.item_code, i.size`,
+     ORDER BY i.item_code, i.thick, i.width, i.length`,
     { customerId }
   );
   return rows;

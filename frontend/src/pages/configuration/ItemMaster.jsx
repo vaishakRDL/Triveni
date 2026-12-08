@@ -16,13 +16,15 @@ import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import FormDialog from '../../components/common/FormDialog';
 import { useItems, useCreateItem, useUpdateItem, useDeleteItem } from '../../hooks/useMasters';
+import { dimensionColumns, dimensionPayload } from '../../utils/dimensions';
 
-const emptyForm = { itemCode: '', size: '', itemName: '', uom: 'PCS' };
+const emptyForm = { itemCode: '', thick: '', width: '', length: '', itemName: '', uom: 'PCS' };
+const toField = (v) => (v == null ? '' : String(Number(v)));
 
 const ITEM_COLUMNS = (onEdit, onDeactivate, onActivate) => [
   { key: 'item_code', label: 'Item Code', render: (row) => <Typography variant="body2" fontWeight={600}>{row.item_code}</Typography> },
   { key: 'item_name', label: 'Item Name' },
-  { key: 'size', label: 'Size', render: (row) => row.size || '—' },
+  ...dimensionColumns(),
   { key: 'uom', label: 'UOM' },
   {
     key: 'is_active',
@@ -70,7 +72,9 @@ function ItemFormDialog({ open, onClose, item }) {
       isEdit
         ? {
             itemCode: item.item_code,
-            size: item.size || '',
+            thick: toField(item.thick),
+            width: toField(item.width),
+            length: toField(item.length),
             itemName: item.item_name,
             uom: item.uom || 'PCS',
           }
@@ -91,7 +95,7 @@ function ItemFormDialog({ open, onClose, item }) {
     if (isEdit) {
       await updateItem.mutateAsync({ id: item.id, payload: { ...payload, isActive: item.is_active } });
     } else {
-      await createItem.mutateAsync({ ...payload, itemCode: form.itemCode.trim(), size: form.size.trim() || undefined });
+      await createItem.mutateAsync({ ...payload, itemCode: form.itemCode.trim(), ...dimensionPayload(form) });
     }
     onClose();
   };
@@ -116,13 +120,27 @@ function ItemFormDialog({ open, onClose, item }) {
         value={form.itemCode}
         onChange={(e) => setForm((f) => ({ ...f, itemCode: e.target.value }))}
       />
-      <TextField
-        label="Size"
-        disabled={isEdit}
-        helperText={isEdit ? 'Size cannot be changed once created' : 'Optional - leave blank if this item has no size variant'}
-        value={form.size}
-        onChange={(e) => setForm((f) => ({ ...f, size: e.target.value }))}
-      />
+      <Stack direction="row" spacing={2}>
+        {[
+          ['thick', 'Thick (mm)'],
+          ['width', 'Width (mm)'],
+          ['length', 'Length (mm)'],
+        ].map(([key, label]) => (
+          <TextField
+            key={key}
+            label={label}
+            type="number"
+            disabled={isEdit}
+            placeholder={key === 'length' ? 'Coil' : undefined}
+            value={form[key]}
+            onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+            sx={{ flex: 1 }}
+          />
+        ))}
+      </Stack>
+      <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
+        {isEdit ? 'Dimensions cannot be changed once created' : 'Optional - leave blank if this item has no size variant; blank Length = coil'}
+      </Typography>
       <TextField
         label="Item Name"
         required
@@ -176,11 +194,12 @@ export default function ItemMaster() {
     });
 
   return (
-    <Box>
+    // Fills the Masters tab area (MasterPage.jsx) - search stays put, only the grid's rows scroll.
+    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <FilterBar>
         <TextField
           label="Search"
-          placeholder="Code, name or size"
+          placeholder="Code or name"
           size="small"
           value={filters.search}
           onChange={(e) => update({ search: e.target.value })}
@@ -199,6 +218,7 @@ export default function ItemMaster() {
         onPageChange={(page) => update({ page })}
         onPageSizeChange={(pageSize) => update({ pageSize, page: 1 })}
         emptyMessage="No items yet"
+        fillHeight
       />
 
       <ItemFormDialog open={formOpen} onClose={() => setFormOpen(false)} item={editing} />

@@ -13,12 +13,15 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import ItemSizeField from './ItemSizeField';
 import LotNoField from './LotNoField';
+import { dimensionPayload } from '../../utils/dimensions';
 import WarehouseLocationField from './WarehouseLocationField';
 import { useTransferStock } from '../../hooks/useInventory';
 
 const emptyForm = {
   itemCode: '',
-  size: '',
+  thick: '',
+  width: '',
+  length: '',
   lotNo: '',
   quantity: '',
   fromWarehouseId: null,
@@ -50,7 +53,7 @@ export default function TransferDialog({ open, onClose, initial }) {
   const submit = async () => {
     await transfer.mutateAsync({
       itemCode: form.itemCode,
-      size: form.size || null,
+      ...dimensionPayload(form),
       lotNo: form.lotNo || null,
       quantity: Number(form.quantity),
       fromWarehouseId: form.fromWarehouseId,
@@ -67,9 +70,16 @@ export default function TransferDialog({ open, onClose, initial }) {
       <DialogTitle>Stock Transfer</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <ItemSizeField itemCode={form.itemCode} size={form.size} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
+          <ItemSizeField itemCode={form.itemCode} thick={form.thick} width={form.width} length={form.length} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <LotNoField itemCode={form.itemCode} size={form.size} lotNo={form.lotNo} onChange={(lotNo) => setForm((f) => ({ ...f, lotNo }))} />
+            <LotNoField
+              itemCode={form.itemCode}
+              thick={form.thick}
+              width={form.width}
+              length={form.length}
+              lotNo={form.lotNo}
+              onChange={(lotNo, dims) => setForm((f) => ({ ...f, lotNo, ...dims }))}
+            />
             <TextField
               label="Quantity"
               type="number"

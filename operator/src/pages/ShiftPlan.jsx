@@ -14,6 +14,7 @@ import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
+import TablePagination from '@mui/material/TablePagination';
 import IconButton from '@mui/material/IconButton';
 import CircularProgress from '@mui/material/CircularProgress';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -55,6 +56,7 @@ import {
   useLookupCoilInfo,
 } from '../hooks/useMachinePlanning';
 import { useProductionSocket } from '../hooks/useProductionSocket';
+import { formatDimensions } from '../utils/dimensions';
 
 /** Seconds between production_start_at and (production_end_at, or now while still running). Both
  * timestamps come from the backend as MySQL DATETIME strings (dateStrings:true, no timezone) - the
@@ -67,12 +69,13 @@ function elapsedSeconds(row) {
   return Math.max(0, end.diff(start, 'second'));
 }
 
-/** Produced vs. planned, as a 0-100 percentage - clamped at 100 since produced_qty can land
- * slightly over quantity (the last MQTT reading isn't required to land exactly on target). */
+/** Produced Weight vs. planned Qty (both kg), as a 0-100 percentage - the same measure that
+ * completes the row (backend utils/producedWeight.js#reachesPlannedQty). Clamped at 100 since the
+ * last reading can land slightly over target; 0 until the weight can be calculated. */
 function progressPct(row) {
   const planned = Number(row.quantity) || 0;
-  if (planned <= 0) return 0;
-  return Math.min(100, Math.round((Number(row.produced_qty) / planned) * 100));
+  if (planned <= 0 || row.produced_weight == null) return 0;
+  return Math.min(100, Math.round((Number(row.produced_weight) / planned) * 100));
 }
 
 function formatDuration(totalSeconds) {
@@ -247,7 +250,7 @@ function parseScannedCoil(text) {
 // screen had. Order No/Priority, Item/Size, and Shift/Operator/Lot No each collapse into one
 // two-line cell (still all the same data, just grouped by how related it is) - the three
 // interactive cells (Production, Produced Qty, Coil Info) are untouched, they need the room.
-const PLAN_COLUMNS = ['Order', 'Customer', 'Div', 'Item / Size', 'Shift / Operator / Lot', 'Qty', 'Production', 'Produced Qty', 'Coil Info'];
+const PLAN_COLUMNS = ['Order', 'Customer', 'Div', 'Item / Size', 'Schedule / Operator / Lot', 'Qty', 'Production', 'Produced Sheets / Slits', 'Produced Weight (kg)', 'Coil Info'];
 
 function ProducedQtyCell({ row, disabled, disabledReason }) {
   const mutation = useUpdateProducedQty();
@@ -508,18 +511,27 @@ export default function ShiftPlan() {
   }, []);
 
   const machine = machines?.data?.find((m) => String(m.id) === String(draft.machineId));
-  const selectedShiftName = applied?.shiftId
-    ? shiftOptions?.find((s) => String(s.shiftId) === String(applied.shiftId))?.shiftName
-    : 'All Shifts';
   const canLoad = !!draft.date && !!draft.machineId;
 
   const [coilRow, setCoilRow] = useState(null);
 
+  // Client-side paging - only one page of rows is rendered. Reset to the first page whenever a new
+  // plan is loaded (not on live WebSocket patches, which only change rows in place).
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
+  useEffect(() => setPage(0), [applied]);
+  const totalRows = rows?.length || 0;
+  const lastPage = Math.max(Math.ceil(totalRows / rowsPerPage) - 1, 0);
+  const safePage = Math.min(page, lastPage);
+  const pagedRows = (rows || []).slice(safePage * rowsPerPage, (safePage + 1) * rowsPerPage);
+
   return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    // From tablet width up the screen is locked to the viewport: title, filters and the table's
+    // header row stay put and only the rows scroll. On phones the page scrolls normally.
+    <Box sx={{ minHeight: '100vh', height: { sm: '100dvh' }, overflow: { sm: 'hidden' }, display: 'flex', flexDirection: 'column' }}>
       <TopBar title={machine ? `${machine.machine_code} · ${machine.machine_name}` : 'Machine Planning'} />
 
-      <Box sx={{ p: { xs: 2, sm: 3 }, width: '100%', flexGrow: 1 }}>
+      <Box sx={{ p: { xs: 2, sm: 3 }, width: '100%', flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
           <AssignmentIcon color="primary" />
           <Typography variant="h5" fontWeight={700}>
@@ -548,12 +560,13 @@ export default function ShiftPlan() {
               <TextField
                 label="Machine"
                 size="small"
-                value={machine ? `${machine.machine_code} - ${machine.machine_name}` : ''}
+                value={machine ? machine.machine_code : ''}
+                title={machine?.machine_name || undefined}
                 InputProps={{
                   readOnly: true,
                   startAdornment: <InputAdornment position="start"><PrecisionManufacturingIcon fontSize="small" color="action" /></InputAdornment>,
                 }}
-                sx={{ minWidth: 220, '& .MuiInputBase-input': { cursor: 'default' } }}
+                sx={{ width: { xs: '100%', sm: 210 }, flexShrink: 0, '& .MuiInputBase-input': { cursor: 'default' } }}
               />
             ) : (
               <TextField
@@ -563,12 +576,13 @@ export default function ShiftPlan() {
                 value={draft.machineId}
                 onChange={(e) => setDraftField({ machineId: e.target.value })}
                 InputProps={{ startAdornment: <InputAdornment position="start"><PrecisionManufacturingIcon fontSize="small" color="action" /></InputAdornment> }}
-                sx={{ minWidth: 220 }}
+                sx={{ width: { xs: '100%', sm: 210 }, flexShrink: 0 }}
+                SelectProps={{ MenuProps: { PaperProps: { sx: { width: 210, maxHeight: 360 } } } }}
               >
                 <MenuItem value="">Select Machine</MenuItem>
                 {machines?.data?.map((m) => (
-                  <MenuItem key={m.id} value={m.id}>
-                    {m.machine_code} - {m.machine_name}
+                  <MenuItem key={m.id} value={m.id} title={m.machine_name}>
+                    {m.machine_code}
                   </MenuItem>
                 ))}
               </TextField>
@@ -605,20 +619,35 @@ export default function ShiftPlan() {
         {!applied ? (
           <Alert severity="info">Select a Machine, then tap Load to see the plan (Shift is optional - leave it blank for every shift).</Alert>
         ) : (
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            <Typography variant="subtitle1">Machine Plan</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              {machine ? `${machine.machine_code} - ${machine.machine_name}` : ''} · {selectedShiftName || ''} · {applied.date}
-            </Typography>
+          <Paper variant="outlined" sx={{ p: 2.5, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
 
             <TableContainer
-              sx={{ maxWidth: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+              sx={{
+                maxWidth: '100%',
+                overflow: 'auto',
+                WebkitOverflowScrolling: 'touch',
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: 1,
+                // Fills the card on tablet+ (rows scroll inside); capped on phones.
+                flex: { sm: 1 },
+                minHeight: 0,
+                maxHeight: { xs: '65vh', sm: 'none' },
+              }}
             >
               <Table
                 size="small"
+                stickyHeader
                 sx={{
                   '& .MuiTableCell-root': { border: '1px solid', borderColor: 'divider' },
-                  '& .MuiTableHead-root .MuiTableCell-root': { fontWeight: 700, bgcolor: 'action.hover' },
+                  // Opaque header (paper + the hover tint layered on top) - a sticky header with a
+                  // translucent background would let scrolling rows show through it.
+                  '& .MuiTableHead-root .MuiTableCell-root': (theme) => ({
+                    fontWeight: 700,
+                    backgroundColor: theme.palette.background.paper,
+                    backgroundImage: `linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})`,
+                    zIndex: 2,
+                  }),
                 }}
               >
                 <TableHead>
@@ -636,7 +665,9 @@ export default function ShiftPlan() {
                       </TableCell>
                     </TableRow>
                   ) : rows?.length ? (
-                    rows.map((row) => {
+                    // someoneElseRunning below still checks ALL rows, not just this page - a
+                    // running order on another page must still lock this one.
+                    pagedRows.map((row) => {
                       // While any row is RUNNING, that row is highlighted and every other row on
                       // this screen is dimmed and locked - only one order can physically be
                       // running on a machine at once, so there's nothing useful to do on the rest
@@ -662,15 +693,21 @@ export default function ShiftPlan() {
                           }}
                         >
                           <TableCell>
-                            {/* The line item's own Order No, typed per row in the uploaded Excel
-                                file (mpd.source_order_no) - not the parent order's auto-generated
-                                order_no. Falls back to that parent order_no only for rows imported
-                                before this column existed. */}
+                            {/* The production order's generated Order No (ORD-YYWW-NNNN), shared by all its lines. */}
                             <Typography variant="body2" fontWeight={700}>
-                              {row.source_order_no || row.order_no}
+                              {row.order_no}
                             </Typography>
                             {row.priority && (
                               <Chip size="small" label={row.priority} variant="outlined" sx={{ mt: 0.5, height: 20 }} />
+                            )}
+                            {/* Still pending from an earlier date/shift - see findPlanWithCarryForward. */}
+                            {!!row.is_carried_forward && (
+                              <Chip
+                                size="small"
+                                color="warning"
+                                label={`Carried from ${dayjs(row.schedule_date).format('DD MMM')}`}
+                                sx={{ mt: 0.5, ml: row.priority ? 0.5 : 0, height: 20 }}
+                              />
                             )}
                           </TableCell>
                           <TableCell>{row.customer_name}</TableCell>
@@ -679,18 +716,25 @@ export default function ShiftPlan() {
                             <Typography variant="body2" fontWeight={600}>
                               {row.item_code}
                             </Typography>
-                            {row.size && (
+                            {formatDimensions(row) && (
                               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {row.size}
+                                {formatDimensions(row)}
                               </Typography>
                             )}
                           </TableCell>
                           <TableCell>
-                            <Typography variant="body2">{row.shift_name}</Typography>
+                            <Typography variant="body2">
+                              {dayjs(row.schedule_date).format('DD MMM')} · {row.shift_name || '—'}
+                            </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                               {row.operator_name || '—'}
                               {row.lot_no ? ` · Lot ${row.lot_no}` : ''}
                             </Typography>
+                            {row.produced_date && (
+                              <Typography variant="caption" color="success.main" fontWeight={600} sx={{ display: 'block' }}>
+                                Produced {dayjs(row.produced_date).format('DD MMM')}
+                              </Typography>
+                            )}
                           </TableCell>
                           <TableCell>{row.quantity}</TableCell>
                           <TableCell>
@@ -709,6 +753,11 @@ export default function ShiftPlan() {
                               }
                             />
                           </TableCell>
+                          {/* Calculated by the backend (utils/producedWeight.js) from Produced
+                              Sheets / Slits, Size and Coil Info - refreshes on every save. */}
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                            {row.produced_weight != null ? Number(row.produced_weight).toFixed(2) : '—'}
+                          </TableCell>
                           <TableCell>
                             <CoilInfoCell row={row} onOpen={setCoilRow} disabled={someoneElseRunning} />
                           </TableCell>
@@ -719,7 +768,7 @@ export default function ShiftPlan() {
                     <TableRow>
                       <TableCell colSpan={PLAN_COLUMNS.length} align="center" sx={{ py: 4 }}>
                         <Typography variant="body2" color="text.secondary">
-                          Nothing scheduled for this Machine, Date and Shift.
+                          Nothing scheduled or pending for this Machine, Date and Shift.
                         </Typography>
                       </TableCell>
                     </TableRow>
@@ -727,6 +776,21 @@ export default function ShiftPlan() {
                 </TableBody>
               </Table>
             </TableContainer>
+            {totalRows > 0 && (
+              <TablePagination
+                component="div"
+                count={totalRows}
+                page={safePage}
+                onPageChange={(e, next) => setPage(next)}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(e) => {
+                  setRowsPerPage(parseInt(e.target.value, 10));
+                  setPage(0);
+                }}
+                rowsPerPageOptions={[10, 25, 50, 100]}
+                sx={{ flexShrink: 0, '& .MuiTablePagination-toolbar': { flexWrap: 'nowrap', minWidth: 'fit-content' } }}
+              />
+            )}
           </Paper>
         )}
       </Box>

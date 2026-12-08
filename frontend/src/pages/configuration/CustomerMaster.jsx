@@ -21,7 +21,7 @@ const emptyForm = { customerCode: '', customerName: '', contactPerson: '', phone
 
 const CUSTOMER_COLUMNS = (onEdit, onDeactivate, onActivate) => [
   { key: 'customer_code', label: 'Customer Code', render: (row) => <Typography variant="body2" fontWeight={600}>{row.customer_code}</Typography> },
-  { key: 'customer_name', label: 'Customer Name' },
+  { key: 'customer_name', label: 'Customer Name', render: (row) => row.customer_name?.trim() || '—' },
   { key: 'contact_person', label: 'Contact', render: (row) => row.contact_person || '—' },
   { key: 'phone', label: 'Phone', render: (row) => row.phone || '—' },
   { key: 'email', label: 'Email', render: (row) => row.email || '—' },
@@ -182,7 +182,8 @@ export default function CustomerMaster() {
     });
 
   return (
-    <Box>
+    // Fills the Masters tab area (MasterPage.jsx) - search stays put, only the grid's rows scroll.
+    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <FilterBar>
         <TextField
           label="Search"
@@ -205,6 +206,7 @@ export default function CustomerMaster() {
         onPageChange={(page) => update({ page })}
         onPageSizeChange={(pageSize) => update({ pageSize, page: 1 })}
         emptyMessage="No customers yet"
+        fillHeight
       />
 
       <CustomerFormDialog open={formOpen} onClose={() => setFormOpen(false)} customer={editing} />

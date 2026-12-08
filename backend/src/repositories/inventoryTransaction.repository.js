@@ -1,4 +1,5 @@
 const { pool } = require('../config/database');
+const { pickDimensions } = require('../utils/dimensions');
 
 const IN_TYPES = ['QUALITY_ACCEPTANCE', 'TRANSFER_IN', 'ADJUSTMENT_IN'];
 const OUT_TYPES = ['DISPATCH', 'TRANSFER_OUT', 'ADJUSTMENT_OUT'];
@@ -34,16 +35,16 @@ const BASE_SELECT = `
 async function insert(data, connection) {
   const [result] = await connection.query(
     `INSERT INTO inventory_transactions
-       (transaction_no, transaction_type, item_code, size, lot_no, quantity, warehouse_id, location_id,
+       (transaction_no, transaction_type, item_code, thick, width, length, lot_no, quantity, warehouse_id, location_id,
         production_order_id, quality_inspection_id, machine_id, reference_type, reference_id, remarks, created_by)
      VALUES
-       (:transactionNo, :transactionType, :itemCode, :size, :lotNo, :quantity, :warehouseId, :locationId,
+       (:transactionNo, :transactionType, :itemCode, :thick, :width, :length, :lotNo, :quantity, :warehouseId, :locationId,
         :productionOrderId, :qualityInspectionId, :machineId, :referenceType, :referenceId, :remarks, :createdBy)`,
     {
       transactionNo: data.transactionNo,
       transactionType: data.transactionType,
       itemCode: data.itemCode,
-      size: data.size || '',
+      ...pickDimensions(data),
       lotNo: data.lotNo || '',
       quantity: data.quantity,
       warehouseId: data.warehouseId,
@@ -100,20 +101,21 @@ async function findAll({ itemCode, transactionType, dateFrom, dateTo, page = 1, 
   return { rows, total };
 }
 
-/** The Inventory Ledger: every movement for one item(+size/+lot), oldest first, with a running
+/** The Inventory Ledger: every movement for one item(+dimensions/+lot), oldest first, with a running
  * on-hand balance computed via a window function - In/Out/Balance, same shape as the spec's
  * example table. Hold/Release rows are included for audit but contribute 0 to In/Out/Balance
  * since they don't change the on-hand total (see IN_TYPES/OUT_TYPES above). */
-async function getLedger({ itemCode, size, lotNo, dateFrom, dateTo } = {}) {
+async function getLedger({ itemCode, lotNo, dateFrom, dateTo, ...dimensionFilter } = {}) {
   const conditions = ['1 = 1'];
   const params = {};
   if (itemCode) {
     conditions.push('it.item_code = :itemCode');
     params.itemCode = itemCode;
   }
-  if (size != null && size !== '') {
-    conditions.push('it.size = :size');
-    params.size = size;
+  for (const [key, value] of Object.entries(pickDimensions(dimensionFilter))) {
+    if (value == null) continue; // blank = any
+    conditions.push(`it.${key} = :${key}`);
+    params[key] = value;
   }
   if (lotNo) {
     conditions.push('it.lot_no = :lotNo');
@@ -140,7 +142,7 @@ async function getLedger({ itemCode, size, lotNo, dateFrom, dateTo } = {}) {
               CASE WHEN it.transaction_type IN (${inList}) THEN it.quantity
                    WHEN it.transaction_type IN (${outList}) THEN -it.quantity
                    ELSE 0 END
-            ) OVER (PARTITION BY it.item_code, it.size, it.lot_no ORDER BY it.created_at, it.id) AS running_balance
+            ) OVER (PARTITION BY it.item_code, it.thick, it.width, it.length, it.lot_no ORDER BY it.created_at, it.id) AS running_balance
      FROM inventory_transactions it
      JOIN warehouses w ON w.id = it.warehouse_id
      JOIN warehouse_locations wl ON wl.id = it.location_id

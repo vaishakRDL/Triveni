@@ -51,13 +51,15 @@ async function findAll({ activeOnly = true, search, limit, offset } = {}) {
     params.search = `%${search}%`;
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  // Oldest first, by id - the order customers were created/loaded in.
+  const orderBy = 'ORDER BY id ASC';
 
   if (limit == null) {
-    const [rows] = await pool.query(`SELECT * FROM customers ${where} ORDER BY customer_name`, params);
+    const [rows] = await pool.query(`SELECT * FROM customers ${where} ${orderBy}`, params);
     return { rows, total: rows.length };
   }
   const [rows] = await pool.query(
-    `SELECT * FROM customers ${where} ORDER BY customer_name LIMIT :limit OFFSET :offset`,
+    `SELECT * FROM customers ${where} ${orderBy} LIMIT :limit OFFSET :offset`,
     { ...params, limit, offset }
   );
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM customers ${where}`, params);

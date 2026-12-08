@@ -8,6 +8,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
 import { useReleaseStockHold } from '../../hooks/useInventory';
+import { formatDimensions } from '../../utils/dimensions';
 
 /** Releases a held quantity back to available stock - opened from the Holds tab. `hold` is the
  * full stock_holds row being released, or null when closed. */
@@ -34,7 +35,7 @@ export default function ReleaseHoldDialog({ hold, onClose }) {
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Release {hold?.quantity} units of {hold?.item_code}
-          {hold?.size ? ` (${hold.size})` : ''} back to available stock.
+          {formatDimensions(hold) ? ` (${formatDimensions(hold)})` : ''} back to available stock.
         </Typography>
         <TextField
           label="Remarks"

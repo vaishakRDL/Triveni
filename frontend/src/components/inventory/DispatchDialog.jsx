@@ -11,13 +11,14 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import ItemSizeField from './ItemSizeField';
 import LotNoField from './LotNoField';
+import { dimensionPayload } from '../../utils/dimensions';
 import WarehouseLocationField from './WarehouseLocationField';
 import { useDispatchStock } from '../../hooks/useInventory';
 
-const emptyForm = { itemCode: '', size: '', lotNo: '', quantity: '', warehouseId: null, locationId: null, referenceNo: '', remarks: '' };
+const emptyForm = { itemCode: '', thick: '', width: '', length: '', lotNo: '', quantity: '', warehouseId: null, locationId: null, referenceNo: '', remarks: '' };
 
 /** Reduces available stock when finished goods physically leave the warehouse - posts a DISPATCH
- * transaction. `initial` optionally pre-fills item/size/lot/warehouse/location when opened from a
+ * transaction. `initial` optionally pre-fills item/dimensions/lot/warehouse/location when opened from a
  * specific batch-stock row. */
 export default function DispatchDialog({ open, onClose, initial }) {
   const theme = useTheme();
@@ -39,7 +40,7 @@ export default function DispatchDialog({ open, onClose, initial }) {
   const submit = async () => {
     await dispatch.mutateAsync({
       itemCode: form.itemCode,
-      size: form.size || null,
+      ...dimensionPayload(form),
       lotNo: form.lotNo || null,
       quantity: Number(form.quantity),
       warehouseId: form.warehouseId || null,
@@ -55,9 +56,16 @@ export default function DispatchDialog({ open, onClose, initial }) {
       <DialogTitle>Stock Dispatch</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <ItemSizeField itemCode={form.itemCode} size={form.size} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
+          <ItemSizeField itemCode={form.itemCode} thick={form.thick} width={form.width} length={form.length} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <LotNoField itemCode={form.itemCode} size={form.size} lotNo={form.lotNo} onChange={(lotNo) => setForm((f) => ({ ...f, lotNo }))} />
+            <LotNoField
+              itemCode={form.itemCode}
+              thick={form.thick}
+              width={form.width}
+              length={form.length}
+              lotNo={form.lotNo}
+              onChange={(lotNo, dims) => setForm((f) => ({ ...f, lotNo, ...dims }))}
+            />
             <TextField
               label="Quantity"
               type="number"

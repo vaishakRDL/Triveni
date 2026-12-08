@@ -12,6 +12,12 @@ import SearchIcon from '@mui/icons-material/Search';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import InventoryOutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import PrecisionManufacturingOutlinedIcon from '@mui/icons-material/PrecisionManufacturingOutlined';
+import Typography from '@mui/material/Typography';
+import Tooltip from '@mui/material/Tooltip';
+import { alpha } from '@mui/material/styles';
 import FilterBar from '../../components/common/FilterBar';
 import DataTable from '../../components/common/DataTable';
 import KpiCard from '../../components/common/KpiCard';
@@ -19,6 +25,24 @@ import StatusBadge from '../../components/common/StatusBadge';
 import RaiseObservationDialog from '../../components/quality/RaiseObservationDialog';
 import { QUALITY_STATUS_LABELS, STAGE_LABELS } from '../../constants';
 import { usePendingInspectionQueue, useStartInspection } from '../../hooks/useQualityInspections';
+
+const fmtNumber = (v, digits = 2) => (v == null || v === '' ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: digits }));
+
+function SoftChip({ label, color }) {
+  return (
+    <Chip
+      label={label}
+      size="small"
+      sx={(theme) => ({
+        fontWeight: 700,
+        height: 22,
+        bgcolor: alpha(theme.palette[color].main, 0.12),
+        color: `${color}.dark`,
+        border: `1px solid ${alpha(theme.palette[color].main, 0.25)}`,
+      })}
+    />
+  );
+}
 
 const REASON_ACTION_LABEL = { NEW: 'Start', REWORK_REQUIRED: 'Reopen & Inspect', HOLD: 'Resume' };
 const SEARCH_DEBOUNCE_MS = 350;
@@ -74,20 +98,79 @@ export default function InspectionQueue() {
   };
 
   const columns = [
-    { key: 'order_no', label: 'Order No' },
-    { key: 'coil_no', label: 'Coil No', render: (row) => row.coil_no || '—' },
-    { key: 'lot_no', label: 'Lot No', render: (row) => row.lot_no || '—' },
-    { key: 'item_code', label: 'Item' },
-    { key: 'customer_name', label: 'Customer' },
-    { key: 'machine_code', label: 'Machine', render: (row) => `${row.machine_code} - ${row.machine_name}` },
-    { key: 'quantity', label: 'Qty Produced', render: (row) => row.produced_qty },
+    {
+      key: 'order_no',
+      label: 'Order No',
+      render: (row) => (
+        <Typography variant="body2" fontWeight={700} noWrap>
+          {row.order_no}
+        </Typography>
+      ),
+    },
+    {
+      key: 'lot_no',
+      label: 'Lot / Coil',
+      render: (row) => (
+        <Box sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant="body2">{row.lot_no || '—'}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            Coil: {row.coil_no || '—'}
+          </Typography>
+        </Box>
+      ),
+    },
+    {
+      key: 'item_code',
+      label: 'Item / Customer',
+      render: (row) => (
+        <Box sx={{ minWidth: 170 }}>
+          <Typography variant="body2" fontWeight={700} color="primary.main" sx={{ wordBreak: 'break-word' }}>
+            {row.item_code}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', wordBreak: 'break-word' }}>
+            {row.customer_name}
+          </Typography>
+        </Box>
+      ),
+    },
+    {
+      key: 'machine_code',
+      label: 'Machine',
+      render: (row) => (
+        <Tooltip title={row.machine_name || ''}>
+          <Stack direction="row" spacing={0.75} alignItems="center" sx={{ whiteSpace: 'nowrap' }}>
+            <PrecisionManufacturingOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+            <Typography variant="body2" fontWeight={700}>
+              {row.machine_code}
+            </Typography>
+          </Stack>
+        </Tooltip>
+      ),
+    },
+    {
+      key: 'quantity',
+      label: 'Produced',
+      render: (row) => (
+        <Box sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant="body2" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {fmtNumber(row.produced_qty, 0)}{' '}
+            <Typography component="span" variant="caption" color="text.secondary">
+              sheets / slits
+            </Typography>
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {row.produced_weight != null ? `${fmtNumber(row.produced_weight)} kg` : 'Weight —'}
+          </Typography>
+        </Box>
+      ),
+    },
     {
       key: 'needs',
       label: 'Needs',
       render: (row) => (
         <Stack direction="row" spacing={0.5}>
-          {!!row.needs_fpi && <Chip size="small" label={STAGE_LABELS.FPI} color="warning" variant="outlined" />}
-          {!!row.needs_lpi && <Chip size="small" label={STAGE_LABELS.LPI} color="primary" variant="outlined" />}
+          {!!row.needs_fpi && <SoftChip label={STAGE_LABELS.FPI} color="warning" />}
+          {!!row.needs_lpi && <SoftChip label={STAGE_LABELS.LPI} color="primary" />}
         </Stack>
       ),
     },
@@ -100,7 +183,7 @@ export default function InspectionQueue() {
           size="small"
           value={getType(row)}
           onChange={(e) => setType(row, e.target.value)}
-          sx={{ minWidth: 150 }}
+          sx={{ minWidth: 150, '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
           onClick={(e) => e.stopPropagation()}
         >
           {!!row.needs_fpi && <MenuItem value="FPI">FPI</MenuItem>}
@@ -115,7 +198,11 @@ export default function InspectionQueue() {
       render: (row) => {
         const type = getType(row);
         const reason = type === 'FPI' ? row.fpi_pending_reason : type === 'LPI' ? row.lpi_pending_reason : null;
-        return reason ? <StatusBadge status={QUALITY_STATUS_LABELS[reason] || reason} /> : <Chip size="small" label="Raise new" variant="outlined" />;
+        return reason ? (
+          <StatusBadge status={QUALITY_STATUS_LABELS[reason] || reason} />
+        ) : (
+          <Chip size="small" label="Raise new" variant="outlined" />
+        );
       },
     },
     {
@@ -127,8 +214,8 @@ export default function InspectionQueue() {
         return (
           <Button
             size="small"
-            variant="contained"
-            startIcon={<PlayArrowIcon fontSize="small" />}
+            variant={type === 'OBSERVATION' ? 'outlined' : 'contained'}
+            startIcon={type === 'OBSERVATION' ? <VisibilityOutlinedIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
             onClick={(e) => {
               e.stopPropagation();
               handleAction(row);
@@ -147,10 +234,36 @@ export default function InspectionQueue() {
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
-        <KpiCard icon={<PendingActionsIcon fontSize="small" />} color="warning" label="Pending First Piece" value={data?.meta?.fpiCount ?? '—'} />
-        <KpiCard icon={<PlaylistAddCheckIcon fontSize="small" />} color="primary" label="Pending Last Piece" value={data?.meta?.lpiCount ?? '—'} />
-      </Stack>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' },
+          gap: 2,
+          mb: 2.5,
+        }}
+      >
+        <KpiCard
+          icon={<PendingActionsIcon fontSize="small" />}
+          color="warning"
+          label="Pending First Piece"
+          value={data?.meta?.fpiCount ?? '—'}
+          caption="Lots waiting for FPI"
+        />
+        <KpiCard
+          icon={<PlaylistAddCheckIcon fontSize="small" />}
+          color="primary"
+          label="Pending Last Piece"
+          value={data?.meta?.lpiCount ?? '—'}
+          caption="Finished lots waiting for LPI"
+        />
+        <KpiCard
+          icon={<InventoryOutlinedIcon fontSize="small" />}
+          color="info"
+          label="In Queue"
+          value={data?.meta?.total ?? '—'}
+          caption={filters.search ? 'Matching your search' : 'Lots needing an inspection'}
+        />
+      </Box>
 
       <FilterBar>
         <TextField
@@ -158,9 +271,18 @@ export default function InspectionQueue() {
           placeholder="Search order, lot, coil, item, customer or machine..."
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          sx={{ minWidth: 320 }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" color="action" /></InputAdornment> }}
+          sx={{ minWidth: { sm: 380 } }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" color="action" />
+              </InputAdornment>
+            ),
+          }}
         />
+        <Typography variant="body2" color="text.secondary" sx={{ ml: { sm: 'auto !important' }, flex: '0 0 auto !important' }}>
+          Pick the Inspection Type on a row, then start it
+        </Typography>
       </FilterBar>
 
       {startInspection.isError && (
@@ -176,15 +298,22 @@ export default function InspectionQueue() {
         loading={isLoading}
         onPageChange={(page) => setFilters((f) => ({ ...f, page }))}
         onPageSizeChange={(pageSize) => setFilters((f) => ({ ...f, pageSize, page: 1 }))}
-        emptyMessage="Nothing is pending quality inspection right now"
-        maxHeight="60vh"
+        emptyMessage={filters.search ? 'No lots match your search' : 'Nothing is pending quality inspection right now'}
+        tableSx={{
+          '& .MuiTableCell-root': { px: 1.75, py: 1, verticalAlign: 'middle' },
+          '& .MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': { bgcolor: 'action.hover' },
+        }}
       />
 
       <RaiseObservationDialog
         open={!!observingRow}
         onClose={() => setObservingRow(null)}
         machinePlanningId={observingRow?.machine_planning_id}
-        lockedMachine={observingRow ? { id: observingRow.machine_id, machine_code: observingRow.machine_code, machine_name: observingRow.machine_name } : undefined}
+        lockedMachine={
+          observingRow
+            ? { id: observingRow.machine_id, machine_code: observingRow.machine_code, machine_name: observingRow.machine_name }
+            : undefined
+        }
       />
     </Box>
   );

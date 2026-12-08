@@ -41,7 +41,7 @@ const COLUMNS = [
  * first, same shape as the spec's example table. Requires an Item Code since a ledger without
  * one isn't a meaningful "balance over time" view. */
 export default function LedgerPage() {
-  const [filters, setFilters] = useState({ itemCode: '', size: '', lotNo: '', dateFrom: '', dateTo: '' });
+  const [filters, setFilters] = useState({ itemCode: '', thick: '', width: '', length: '', lotNo: '', dateFrom: '', dateTo: '' });
   const [viewTransactionId, setViewTransactionId] = useState(null);
   const [exporting, setExporting] = useState(false);
   const { data: rows, isLoading } = useInventoryLedger(filters.itemCode ? filters : undefined);
@@ -65,7 +65,21 @@ export default function LedgerPage() {
           value={filters.itemCode}
           onChange={(e) => setFilters((f) => ({ ...f, itemCode: e.target.value }))}
         />
-        <TextField label="Size" size="small" value={filters.size} onChange={(e) => setFilters((f) => ({ ...f, size: e.target.value }))} />
+        {[
+          ['thick', 'Thick'],
+          ['width', 'Width'],
+          ['length', 'Length'],
+        ].map(([key, label]) => (
+          <TextField
+            key={key}
+            label={label}
+            type="number"
+            size="small"
+            value={filters[key]}
+            onChange={(e) => setFilters((f) => ({ ...f, [key]: e.target.value }))}
+            sx={{ width: 110 }}
+          />
+        ))}
         <TextField
           label="Batch / Lot No"
           size="small"

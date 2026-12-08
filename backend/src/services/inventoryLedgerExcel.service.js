@@ -30,6 +30,10 @@ const COLUMNS = [
   { header: 'Reference', width: 22, value: (r) => r.inspection_no || r.transaction_no },
   { header: 'Order No', width: 22, value: (r) => r.order_no || '' },
   { header: 'Lot No', width: 16, value: (r) => r.lot_no || '' },
+  { header: 'Thick', width: 9, value: (r) => (r.thick != null ? Number(r.thick) : null) },
+  { header: 'Width', width: 9, value: (r) => (r.width != null ? Number(r.width) : null) },
+  // Length is NULL for a coil / slit - shown as "C", the plant's usual notation.
+  { header: 'Length', width: 9, value: (r) => (r.length != null ? Number(r.length) : r.thick != null || r.width != null ? 'C' : null) },
   // Coil identity as it stood at inspection time (quality_inspections' own denormalized snapshot -
   // see the Inventory Transaction dialog's Coil Info section) - only ever populated on a
   // QUALITY_ACCEPTANCE row, blank for every other transaction type.
@@ -44,7 +48,7 @@ const COLUMNS = [
 ];
 
 /**
- * The full Inventory Ledger (running on-hand balance) for one item(+size/+lot), same filters and
+ * The full Inventory Ledger (running on-hand balance) for one item(+dimensions/+lot), same filters and
  * same row shape LedgerPage.jsx renders on screen - exported as a single sheet so it can be
  * shared/archived outside the app rather than only viewed live.
  */
@@ -63,7 +67,9 @@ async function generateLedgerExcel(filters, res) {
   sheet.getCell('A1').font = { bold: true, size: 14 };
 
   const filterParts = [`Item: ${filters.itemCode}`];
-  if (filters.size) filterParts.push(`Size: ${filters.size}`);
+  for (const [key, label] of [['thick', 'Thick'], ['width', 'Width'], ['length', 'Length']]) {
+    if (filters[key] != null && String(filters[key]).trim() !== '') filterParts.push(`${label}: ${filters[key]}`);
+  }
   if (filters.lotNo) filterParts.push(`Lot No: ${filters.lotNo}`);
   if (filters.dateFrom) filterParts.push(`From: ${filters.dateFrom}`);
   if (filters.dateTo) filterParts.push(`To: ${filters.dateTo}`);

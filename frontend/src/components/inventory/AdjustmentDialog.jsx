@@ -6,10 +6,11 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import FormDialog from '../common/FormDialog';
 import ItemSizeField from './ItemSizeField';
 import LotNoField from './LotNoField';
+import { dimensionPayload } from '../../utils/dimensions';
 import WarehouseLocationField from './WarehouseLocationField';
 import { useAdjustStock } from '../../hooks/useInventory';
 
-const emptyForm = { itemCode: '', size: '', lotNo: '', warehouseId: null, locationId: null, quantity: '', direction: 'IN', reason: '' };
+const emptyForm = { itemCode: '', thick: '', width: '', length: '', lotNo: '', warehouseId: null, locationId: null, quantity: '', direction: 'IN', reason: '' };
 
 /** Corrects a balance with a mandatory reason - the only sanctioned way to change stock outside
  * of Quality Acceptance/Dispatch/Transfer/Hold (a correction is its own auditable adjustment,
@@ -31,7 +32,7 @@ export default function AdjustmentDialog({ open, onClose, initial }) {
   const submit = async () => {
     await adjust.mutateAsync({
       itemCode: form.itemCode,
-      size: form.size || null,
+      ...dimensionPayload(form),
       lotNo: form.lotNo || null,
       warehouseId: form.warehouseId,
       locationId: form.locationId,
@@ -53,14 +54,21 @@ export default function AdjustmentDialog({ open, onClose, initial }) {
       loading={adjust.isPending}
       error={adjust.isError && (adjust.error.response?.data?.message || 'Adjustment failed')}
     >
-      <ItemSizeField itemCode={form.itemCode} size={form.size} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
+      <ItemSizeField itemCode={form.itemCode} thick={form.thick} width={form.width} length={form.length} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
       <WarehouseLocationField
         warehouseId={form.warehouseId}
         locationId={form.locationId}
         onChange={(v) => setForm((f) => ({ ...f, ...v }))}
       />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
-        <LotNoField itemCode={form.itemCode} size={form.size} lotNo={form.lotNo} onChange={(lotNo) => setForm((f) => ({ ...f, lotNo }))} />
+        <LotNoField
+              itemCode={form.itemCode}
+              thick={form.thick}
+              width={form.width}
+              length={form.length}
+              lotNo={form.lotNo}
+              onChange={(lotNo, dims) => setForm((f) => ({ ...f, lotNo, ...dims }))}
+            />
         <TextField
           label="Quantity"
           type="number"

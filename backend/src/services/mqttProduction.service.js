@@ -3,6 +3,7 @@ const machineRepository = require('../repositories/machine.repository');
 const auditService = require('./audit.service');
 const websocketService = require('./websocket.service');
 const logger = require('../utils/logger');
+const { reachesPlannedQty } = require('../utils/producedWeight');
 const { mqttProductionMessageSchema } = require('../validators/mqttMessage.validator');
 
 /**
@@ -57,7 +58,11 @@ async function processMessage(rawMessage) {
     return true;
   }
 
-  const wasApplied = await poDetailRepository.applyMqttProducedQty({ id: activeRow.id, prodQty });
+  const wasApplied = await poDetailRepository.applyMqttProducedQty({
+    id: activeRow.id,
+    prodQty,
+    complete: reachesPlannedQty(activeRow, prodQty),
+  });
   if (!wasApplied) {
     // prodQty didn't advance past what's already stored (an exact duplicate, a stale/out-of-order
     // reading, or the row already completed between the lookup above and this update) - this is

@@ -13,6 +13,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useInventoryTransaction } from '../../hooks/useInventory';
+import { formatDimensions } from '../../utils/dimensions';
 
 const TYPE_LABELS = {
   QUALITY_ACCEPTANCE: 'Quality Acceptance',
@@ -126,7 +127,7 @@ export default function InventoryTransactionDialog({ transactionId, onClose }) {
 
             <Section title="Item Details">
               <InfoField label="Item" value={txn.item_code} />
-              <InfoField label="Size" value={txn.size || '—'} />
+              <InfoField label="Thick x Width x Length" value={formatDimensions(txn) || '—'} />
               <InfoField label="Lot No" value={txn.lot_no || '—'} />
               <InfoField label="Quantity" value={txn.quantity} />
             </Section>

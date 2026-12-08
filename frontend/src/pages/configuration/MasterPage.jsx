@@ -5,7 +5,7 @@ import Tab from '@mui/material/Tab';
 import CategoryIcon from '@mui/icons-material/Category';
 import PageHeader from '../../components/common/PageHeader';
 import { useAuth } from '../../contexts/AuthContext';
-import { PERMISSIONS } from '../../constants';
+import { PERMISSIONS, PAGE_CHROME_PX } from '../../constants';
 import CustomerMaster from './CustomerMaster';
 import ItemMaster from './ItemMaster';
 import MachineMaster from '../machine/MachineMaster';
@@ -44,7 +44,9 @@ export default function MasterPage() {
   const ActiveComponent = active?.Component;
 
   return (
-    <Box>
+    // Sized to the screen (desktop): header + tabs stay put and the active tab fills the rest -
+    // tabs using DataTable's fillHeight scroll only their rows; any other tab scrolls inside here.
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: { md: `calc(100vh - ${PAGE_CHROME_PX}px)` }, minHeight: 0 }}>
       <PageHeader icon={<CategoryIcon />} title="Masters" subtitle="Customers, Items and Machines referenced across the application" />
 
       <Tabs
@@ -53,14 +55,17 @@ export default function MasterPage() {
         variant="scrollable"
         scrollButtons="auto"
         allowScrollButtonsMobile
-        sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+        sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
       >
         {availableTabs.map((t) => (
           <Tab key={t.value} value={t.value} label={t.label} />
         ))}
       </Tabs>
 
-      {ActiveComponent && <ActiveComponent {...(active.props || {})} />}
+      {/* data-scroll-root: grids in non-fillHeight tabs size themselves to this panel (DataTable autoHeight). */}
+      <Box data-scroll-root sx={{ flex: 1, minHeight: 0, overflowY: { md: 'auto' }, display: 'flex', flexDirection: 'column' }}>
+        {ActiveComponent && <ActiveComponent {...(active.props || {})} />}
+      </Box>
     </Box>
   );
 }

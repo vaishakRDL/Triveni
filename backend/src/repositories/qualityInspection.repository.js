@@ -1,7 +1,8 @@
 const { pool } = require('../config/database');
+const { withProducedWeight, withInspectionWeight } = require('../utils/producedWeight');
 
 const BASE_SELECT = `
-  SELECT qi.*, m.machine_code, m.machine_name, s.shift_name, u.full_name AS inspector_full_name,
+  SELECT qi.*, m.machine_code, m.machine_name, m.machine_type, s.shift_name, u.full_name AS inspector_full_name,
          ru.full_name AS released_by_name
   FROM quality_inspections qi
   JOIN machines m ON m.id = qi.machine_id
@@ -17,7 +18,10 @@ const BASE_SELECT = `
 // fully produced, no (or reopenable) LPI row. Both are soft gates only; nothing here blocks
 // Start/Stop/Resume/Reset on the lot itself.
 const NEEDS_FPI_SQL = `(mp.production_start_at IS NOT NULL AND (fpi_qi.id IS NULL OR fpi_qi.status IN ('REWORK_REQUIRED', 'HOLD')))`;
-const NEEDS_LPI_SQL = `(mp.produced_qty >= mp.quantity AND (lpi_qi.id IS NULL OR lpi_qi.status IN ('REWORK_REQUIRED', 'HOLD')))`;
+// "Fully produced" = the row is COMPLETED - completion is decided by Produced Weight reaching the
+// planned Qty (utils/producedWeight.js#reachesPlannedQty), so comparing produced_qty (sheets/slits)
+// against quantity (kg) directly here would no longer mean anything.
+const NEEDS_LPI_SQL = `(mp.production_status = 'COMPLETED' AND (lpi_qi.id IS NULL OR lpi_qi.status IN ('REWORK_REQUIRED', 'HOLD')))`;
 
 /**
  * The unified "Inspection" tab's queue: one row per lot that needs EITHER a First Piece or a
@@ -57,8 +61,8 @@ async function findPendingInspectionQueue({ search, page = 1, pageSize = 25 } = 
 
   const [rows] = await pool.query(
     `SELECT mp.id AS machine_planning_id, COALESCE(mp.source_order_no, po.order_no) AS order_no,
-            mp.lot_no, mp.coil_no, mp.item_code, mp.customer_name,
-            mp.quantity, mp.produced_qty, mp.machine_id, m.machine_code, m.machine_name,
+            mp.lot_no, mp.coil_no, mp.item_code, mp.customer_name, mp.thick, mp.width, mp.length, mp.coil_size, mp.coil_wt,
+            mp.quantity, mp.produced_qty, mp.machine_id, m.machine_code, m.machine_name, m.machine_type,
             ${NEEDS_FPI_SQL} AS needs_fpi,
             fpi_qi.id AS fpi_inspection_id,
             CASE WHEN fpi_qi.id IS NULL THEN 'NEW' ELSE fpi_qi.status END AS fpi_pending_reason,
@@ -72,7 +76,7 @@ async function findPendingInspectionQueue({ search, page = 1, pageSize = 25 } = 
     { ...params, limit, offset }
   );
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${fromJoin} ${where}`, params);
-  return { rows, total, page: Number(page), pageSize: limit };
+  return { rows: withProducedWeight(rows), total, page: Number(page), pageSize: limit };
 }
 
 /** Grand totals for the queue's KPI tiles - deliberately unfiltered by search/page, so they read
@@ -95,7 +99,7 @@ async function findMachinePlanningRow(machinePlanningId, connection = pool) {
     `SELECT mp.*, po.order_no, i.item_name
      FROM machine_planning mp
      JOIN production_order po ON po.id = mp.order_id
-     LEFT JOIN items i ON i.item_code = mp.item_code AND i.size = COALESCE(mp.size, '')
+     LEFT JOIN items i ON i.item_code = mp.item_code AND i.thick <=> mp.thick AND i.width <=> mp.width AND i.length <=> mp.length
      WHERE mp.id = :machinePlanningId`,
     { machinePlanningId }
   );
@@ -107,12 +111,12 @@ async function findByMachinePlanningIdAndStage(machinePlanningId, stage, connect
     machinePlanningId,
     stage,
   });
-  return rows[0] || null;
+  return withInspectionWeight(rows[0]) || null;
 }
 
 async function findById(id, connection = pool) {
   const [rows] = await connection.query(`${BASE_SELECT} WHERE qi.id = :id`, { id });
-  return rows[0] || null;
+  return withInspectionWeight(rows[0]) || null;
 }
 
 /** Most recent inspection for a machine (or overall, if machineId is null) - used only to source
@@ -125,7 +129,7 @@ async function findLatestForPreview(machineId) {
       : `${BASE_SELECT} ORDER BY qi.id DESC LIMIT 1`,
     machineId ? { machineId } : {}
   );
-  return rows[0] || null;
+  return withInspectionWeight(rows[0]) || null;
 }
 
 /** Traceability list - full history across every inspection, filterable. Mirrors
@@ -177,17 +181,17 @@ async function findAll({ status, stage, machineId, itemCode, customerName, inspe
     `SELECT COUNT(*) AS total FROM quality_inspections qi ${where}`,
     params
   );
-  return { rows, total, page: Number(page), pageSize: limit };
+  return { rows: withInspectionWeight(rows), total, page: Number(page), pageSize: limit };
 }
 
 async function create(data, connection) {
   const [result] = await connection.query(
     `INSERT INTO quality_inspections
-       (inspection_no, machine_planning_id, stage, order_no, lot_no, item_code, size, item_name, customer_name, machine_id,
+       (inspection_no, machine_planning_id, stage, order_no, lot_no, item_code, thick, width, length, item_name, customer_name, machine_id,
         operator_name, shift_id, quantity_produced, coil_no, grade, coil_size, coil_wt, inspection_plan_id,
         inspection_type, sample_size, inspection_datetime, inspector_id)
      VALUES
-       (:inspectionNo, :machinePlanningId, :stage, :orderNo, :lotNo, :itemCode, :size, :itemName, :customerName, :machineId,
+       (:inspectionNo, :machinePlanningId, :stage, :orderNo, :lotNo, :itemCode, :thick, :width, :length, :itemName, :customerName, :machineId,
         :operatorName, :shiftId, :quantityProduced, :coilNo, :grade, :coilSize, :coilWt, :inspectionPlanId,
         :inspectionType, :sampleSize, :inspectionDatetime, :inspectorId)`,
     {
@@ -197,7 +201,9 @@ async function create(data, connection) {
       orderNo: data.orderNo,
       lotNo: data.lotNo ?? null,
       itemCode: data.itemCode,
-      size: data.size || '',
+      thick: data.thick ?? null,
+      width: data.width ?? null,
+      length: data.length ?? null,
       itemName: data.itemName ?? null,
       customerName: data.customerName,
       machineId: data.machineId,
@@ -317,10 +323,14 @@ async function recordDecision(id, data, connection) {
     `UPDATE quality_inspections SET
        status = :status, quantity_accepted = :quantityAccepted, quantity_rework = :quantityRework,
        quantity_rejected = :quantityRejected, rejection_reason = :rejectionReason, root_cause = :rootCause,
-       corrective_action = :correctiveAction, preventive_action = :preventiveAction, remarks = :remarks
+       corrective_action = :correctiveAction, preventive_action = :preventiveAction, remarks = :remarks,
+       decided_at = :decidedAt
      WHERE id = :id`,
     {
       id,
+      // App clock, not the DB's NOW() - shiftWindow() and inspection_datetime are both computed
+      // in Node, so OEE's shift bucketing (sumQualityForMachineShift) stays on one clock.
+      decidedAt: new Date(),
       status: data.status,
       quantityAccepted: data.quantityAccepted ?? null,
       quantityRework: data.quantityRework ?? null,
@@ -344,11 +354,93 @@ async function reopenForRework(id, nextAttemptNo, connection) {
   });
 }
 
-async function markReleased(id, releasedBy, connection) {
+/** With `queueExternalSync` (the PRODUCED_QTY_API_ENABLED flag is on), also queues the external
+ * produced-qty report (ext_sync_status = PENDING) in the same transaction, so a committed release
+ * always has its outbound call recorded - see externalProducedQtySync.service.js. With the flag
+ * off, ext_sync_status stays NULL: nothing is queued, so switching the flag on later never
+ * back-sends releases made while it was off. */
+async function markReleased(id, releasedBy, connection, { queueExternalSync = false } = {}) {
   await connection.query(
-    `UPDATE quality_inspections SET released_to_inventory = 1, released_at = NOW(), released_by = :releasedBy WHERE id = :id`,
-    { id, releasedBy: releasedBy ?? null }
+    `UPDATE quality_inspections
+     SET released_to_inventory = 1, released_at = NOW(), released_by = :releasedBy,
+         ext_sync_status = IF(:queue, 'PENDING', NULL), ext_sync_attempts = 0, ext_sync_error = NULL
+     WHERE id = :id`,
+    { id, releasedBy: releasedBy ?? null, queue: queueExternalSync ? 1 : 0 }
   );
+}
+
+// A SENDING claim older than this is treated as abandoned (process crashed mid-call) and may be
+// claimed again - comfortably longer than any configured request timeout.
+const EXT_SYNC_CLAIM_EXPIRY_MINUTES = 5;
+
+/** Atomically claims a released inspection's external sync for one sender. Only one caller can win
+ * (a single UPDATE ... WHERE on the current status), so a double-click, the background retry and a
+ * manual retry can never post the same report twice; a SENT row is never claimable. Returns true
+ * if this caller now owns the attempt. */
+async function claimExternalSync(id) {
+  const [result] = await pool.query(
+    `UPDATE quality_inspections
+     SET ext_sync_status = 'SENDING', ext_sync_claimed_at = NOW(), ext_sync_attempts = ext_sync_attempts + 1
+     WHERE id = :id AND released_to_inventory = 1
+       AND (ext_sync_status IN ('PENDING', 'FAILED')
+            OR (ext_sync_status = 'SENDING' AND ext_sync_claimed_at < NOW() - INTERVAL ${EXT_SYNC_CLAIM_EXPIRY_MINUTES} MINUTE))`,
+    { id }
+  );
+  return result.affectedRows > 0;
+}
+
+/** Records the outcome of a claimed attempt. Guarded on SENDING so a late result can't overwrite a
+ * newer state. */
+async function completeExternalSync(id, { sent, error, response }) {
+  await pool.query(
+    `UPDATE quality_inspections
+     SET ext_sync_status = :status,
+         ext_synced_at = IF(:sent, NOW(), ext_synced_at),
+         ext_sync_error = :error,
+         ext_sync_response = :response,
+         ext_sync_claimed_at = NULL
+     WHERE id = :id AND ext_sync_status = 'SENDING'`,
+    {
+      id,
+      status: sent ? 'SENT' : 'FAILED',
+      sent: sent ? 1 : 0,
+      error: error ? String(error).slice(0, 500) : null,
+      response: response != null ? String(response).slice(0, 4000) : null,
+    }
+  );
+}
+
+/** Queues the report for an inspection released before external sync existed (status still NULL). */
+async function queueExternalSync(id) {
+  await pool.query(
+    `UPDATE quality_inspections SET ext_sync_status = 'PENDING', ext_sync_attempts = 0
+     WHERE id = :id AND released_to_inventory = 1 AND ext_sync_status IS NULL`,
+    { id }
+  );
+}
+
+/** Notes why a PENDING report wasn't attempted (e.g. API not configured) without using up an attempt. */
+async function noteExternalSyncSkipped(id, reason) {
+  await pool.query(`UPDATE quality_inspections SET ext_sync_error = :reason WHERE id = :id AND ext_sync_status = 'PENDING'`, {
+    id,
+    reason: String(reason).slice(0, 500),
+  });
+}
+
+/** Released inspections whose report still has to go out: PENDING, FAILED under the automatic
+ * attempt cap, or an abandoned SENDING claim. Oldest release first. */
+async function findExternalSyncDue(maxAttempts, limit = 50) {
+  const [rows] = await pool.query(
+    `SELECT id FROM quality_inspections
+     WHERE released_to_inventory = 1
+       AND (ext_sync_status = 'PENDING'
+            OR (ext_sync_status = 'FAILED' AND ext_sync_attempts < :maxAttempts)
+            OR (ext_sync_status = 'SENDING' AND ext_sync_claimed_at < NOW() - INTERVAL ${EXT_SYNC_CLAIM_EXPIRY_MINUTES} MINUTE))
+     ORDER BY released_at, id
+     LIMIT :limit`,
+    { maxAttempts, limit }
+  );
+  return rows.map((r) => r.id);
 }
 
 /** Accepted vs. rejected quantity recorded against this machine's inspections for one shift on
@@ -356,11 +448,12 @@ async function markReleased(id, releasedBy, connection) {
  * quantity_accepted/quantity_rejected are NULL until an inspection is actually decided, and SUM()
  * skips NULLs on its own, so an inspection still UNDER_INSPECTION simply doesn't contribute yet. */
 /** windowStart/windowEnd is the shift's actual [start, end) time range (machineInsights.service.js
- * #shiftWindow) - inspection_datetime falling in it is what decides membership, not the
- * inspection's own snapshotted shift_id (itself just a copy of whatever the lot's shift_id
- * happened to be at inspection-start time, which can be stale relative to when the inspection was
- * actually submitted). Same "submitted time, not a stored schedule field" rule as runtime/
- * production elsewhere in Machine Insights. */
+ * #shiftWindow) - decided_at (when the accepted/rejected quantities were actually recorded)
+ * falling in it is what decides membership. Not inspection_datetime, which is the *start* time of
+ * the inspection (an LPI started late in one shift and decided in the next belongs to the next),
+ * and not the snapshotted shift_id either (just a copy of the lot's shift_id at start time).
+ * Same "submitted time, not a stored schedule field" rule as runtime/production elsewhere in
+ * Machine Insights. */
 async function sumQualityForMachineShift(machineId, windowStart, windowEnd) {
   const [[row]] = await pool.query(
     // stage = 'LPI' is hard-coded, not a parameter: only a Last Piece Inspection disposes of the
@@ -368,7 +461,7 @@ async function sumQualityForMachineShift(machineId, windowStart, windowEnd) {
     // shift this number, which feeds OEE Quality% (machineInsights.service.js#computeOee).
     `SELECT COALESCE(SUM(quantity_accepted), 0) AS accepted_qty, COALESCE(SUM(quantity_rejected), 0) AS rejected_qty
      FROM quality_inspections
-     WHERE machine_id = :machineId AND stage = 'LPI' AND inspection_datetime >= :windowStart AND inspection_datetime < :windowEnd`,
+     WHERE machine_id = :machineId AND stage = 'LPI' AND decided_at >= :windowStart AND decided_at < :windowEnd`,
     { machineId, windowStart, windowEnd }
   );
   return row;
@@ -395,4 +488,9 @@ module.exports = {
   recordDecision,
   reopenForRework,
   markReleased,
+  claimExternalSync,
+  completeExternalSync,
+  queueExternalSync,
+  noteExternalSyncSkipped,
+  findExternalSyncDue,
 };

@@ -10,6 +10,7 @@ const { generateNo } = require('../utils/inventoryNoGenerator');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
+const { pickDimensions } = require('../utils/dimensions');
 
 /**
  * Posts a Quality Report's accepted quantity into Finished Goods stock - the one and only writer
@@ -34,7 +35,7 @@ async function postQualityAcceptance(inspection, req, connection) {
       transactionNo,
       transactionType: 'QUALITY_ACCEPTANCE',
       itemCode: inspection.item_code,
-      size: inspection.size,
+      ...pickDimensions(inspection),
       lotNo: inspection.lot_no,
       quantity,
       warehouseId: location.warehouse_id,
@@ -53,7 +54,7 @@ async function postQualityAcceptance(inspection, req, connection) {
   await finishedGoodsInventoryRepository.increaseAvailable(
     {
       itemCode: inspection.item_code,
-      size: inspection.size,
+      ...pickDimensions(inspection),
       lotNo: inspection.lot_no,
       warehouseId: location.warehouse_id,
       locationId: location.id,
@@ -76,7 +77,7 @@ async function dispatch(data, req) {
 
   const result = await withTransaction(async (connection) => {
     await finishedGoodsInventoryRepository.decreaseAvailable(
-      { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: location.warehouse_id, locationId: location.id, quantity },
+      { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: location.warehouse_id, locationId: location.id, quantity },
       connection
     );
     const transactionNo = await generateNo(connection, 'INV');
@@ -85,7 +86,7 @@ async function dispatch(data, req) {
         transactionNo,
         transactionType: 'DISPATCH',
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         warehouseId: location.warehouse_id,
@@ -113,11 +114,11 @@ async function transfer(data, req) {
 
   const result = await withTransaction(async (connection) => {
     await finishedGoodsInventoryRepository.decreaseAvailable(
-      { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: data.fromWarehouseId, locationId: data.fromLocationId, quantity },
+      { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: data.fromWarehouseId, locationId: data.fromLocationId, quantity },
       connection
     );
     await finishedGoodsInventoryRepository.increaseAvailable(
-      { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: data.toWarehouseId, locationId: data.toLocationId, quantity },
+      { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: data.toWarehouseId, locationId: data.toLocationId, quantity },
       connection
     );
 
@@ -126,7 +127,7 @@ async function transfer(data, req) {
       {
         transferNo,
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         fromWarehouseId: data.fromWarehouseId,
@@ -145,7 +146,7 @@ async function transfer(data, req) {
         transactionNo: outNo,
         transactionType: 'TRANSFER_OUT',
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         warehouseId: data.fromWarehouseId,
@@ -163,7 +164,7 @@ async function transfer(data, req) {
         transactionNo: inNo,
         transactionType: 'TRANSFER_IN',
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         warehouseId: data.toWarehouseId,
@@ -194,12 +195,12 @@ async function adjust(data, req) {
   const result = await withTransaction(async (connection) => {
     if (data.direction === 'OUT') {
       await finishedGoodsInventoryRepository.decreaseAvailable(
-        { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
+        { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
         connection
       );
     } else {
       await finishedGoodsInventoryRepository.increaseAvailable(
-        { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
+        { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
         connection
       );
     }
@@ -209,7 +210,7 @@ async function adjust(data, req) {
       {
         adjustmentNo,
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         warehouseId: data.warehouseId,
         locationId: data.locationId,
@@ -227,7 +228,7 @@ async function adjust(data, req) {
         transactionNo,
         transactionType: data.direction === 'OUT' ? 'ADJUSTMENT_OUT' : 'ADJUSTMENT_IN',
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         warehouseId: data.warehouseId,
@@ -257,7 +258,7 @@ async function hold(data, req) {
 
   const result = await withTransaction(async (connection) => {
     await finishedGoodsInventoryRepository.moveToHold(
-      { itemCode: data.itemCode, size: data.size, lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
+      { itemCode: data.itemCode, ...pickDimensions(data), lotNo: data.lotNo, warehouseId: data.warehouseId, locationId: data.locationId, quantity },
       connection
     );
 
@@ -266,7 +267,7 @@ async function hold(data, req) {
       {
         holdNo,
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         warehouseId: data.warehouseId,
         locationId: data.locationId,
@@ -283,7 +284,7 @@ async function hold(data, req) {
         transactionNo,
         transactionType: 'HOLD',
         itemCode: data.itemCode,
-        size: data.size,
+        ...pickDimensions(data),
         lotNo: data.lotNo,
         quantity,
         warehouseId: data.warehouseId,
@@ -314,7 +315,7 @@ async function releaseHold(holdId, data, req) {
     await finishedGoodsInventoryRepository.releaseFromHold(
       {
         itemCode: holdRow.item_code,
-        size: holdRow.size,
+        ...pickDimensions(holdRow),
         lotNo: holdRow.lot_no,
         warehouseId: holdRow.warehouse_id,
         locationId: holdRow.location_id,
@@ -330,7 +331,7 @@ async function releaseHold(holdId, data, req) {
         transactionNo,
         transactionType: 'RELEASE',
         itemCode: holdRow.item_code,
-        size: holdRow.size,
+        ...pickDimensions(holdRow),
         lotNo: holdRow.lot_no,
         quantity: holdRow.quantity,
         warehouseId: holdRow.warehouse_id,

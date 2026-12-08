@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -24,6 +24,27 @@ import { PARAMETER_CATEGORIES } from '../../constants';
 import { useInspectionPlan, useCreateInspectionPlan, useUpdateInspectionPlan } from '../../hooks/useQualityInspectionPlans';
 import { useCustomers } from '../../hooks/useCustomers';
 import { useMappedItems } from '../../hooks/useCustomerItemMapping';
+import { useItems } from '../../hooks/useMasters';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import { formatDimensions } from '../../utils/dimensions';
+
+// Where a plan sits in the backend's matching priority (qualityInspectionPlan.repository.js
+// #findMatchingPlan): Customer + Item first, then Item only, then General.
+const SCOPES = {
+  CUSTOMER_ITEM: { label: 'Customer + Item', help: 'Used only for this item when produced for this customer.' },
+  ITEM: { label: 'Item only', help: 'Used for this item for any customer, unless a Customer + Item plan exists.' },
+  GENERAL: {
+    label: 'General (common)',
+    help: 'Common parameters used for any customer and item that has no Customer + Item or Item-only plan.',
+  },
+};
+
+function scopeOf(plan) {
+  if (plan.customer_id) return 'CUSTOMER_ITEM';
+  if (plan.item_code) return 'ITEM';
+  return 'GENERAL';
+}
 
 const CATEGORY_LABELS = {
   DIMENSION: 'Dimension',
@@ -142,6 +163,8 @@ export default function InspectionPlanBuilder() {
   const updatePlan = useUpdateInspectionPlan();
 
   const [planName, setPlanName] = useState('');
+  const [scope, setScope] = useState('CUSTOMER_ITEM');
+  const [itemSearch, setItemSearch] = useState('');
   const [customer, setCustomer] = useState(null);
   const [customerSearch, setCustomerSearch] = useState('');
   const [itemCode, setItemCode] = useState('');
@@ -157,13 +180,18 @@ export default function InspectionPlanBuilder() {
   // created at the Customer-Item level, so the Item dropdown only ever offers what's actually
   // mapped to whichever customer is picked, not the full Items master.
   const { data: mappedItems, isLoading: loadingMappedItems } = useMappedItems(customer?.id);
+  // Item-only plans aren't tied to a customer, so they pick from the full Items master instead.
+  // Plans match on item_code alone, so the same code across several sizes is offered once.
+  const { data: itemData } = useItems({ search: itemSearch, pageSize: 50 });
+  const itemCodeOptions = useMemo(() => {
+    const codes = [...new Set((itemData?.data || []).map((it) => it.item_code))];
+    return itemCode && !codes.includes(itemCode) ? [itemCode, ...codes] : codes;
+  }, [itemData, itemCode]);
 
   useEffect(() => {
     if (isEdit && existing && !loaded) {
       setPlanName(existing.plan_name);
-      // Legacy plans predating customer_id (see migration 042) have neither - left blank here,
-      // and the user must pick both before this plan can be saved again (the backend now requires
-      // both on every create/update, not just new plans - see qualityInspectionPlan.validator.js).
+      setScope(scopeOf(existing));
       if (existing.customer_id) {
         setCustomer({ id: existing.customer_id, customer_code: existing.customer_code, customer_name: existing.customer_name });
       }
@@ -209,8 +237,8 @@ export default function InspectionPlanBuilder() {
   const submit = async () => {
     const payload = {
       planName,
-      customerId: customer.id,
-      itemCode,
+      customerId: scope === 'CUSTOMER_ITEM' ? customer.id : null,
+      itemCode: scope === 'GENERAL' ? null : itemCode,
       inspectionType,
       sampleSize: Number(sampleSize) || 1,
       parameters: parameters.map((p) => ({
@@ -233,8 +261,8 @@ export default function InspectionPlanBuilder() {
 
   const valid =
     planName.trim() &&
-    !!customer &&
-    !!itemCode &&
+    (scope !== 'CUSTOMER_ITEM' || !!customer) &&
+    (scope === 'GENERAL' || !!itemCode) &&
     parameters.length > 0 &&
     parameters.every((p) => p.parameterName.trim());
 
@@ -259,12 +287,63 @@ export default function InspectionPlanBuilder() {
           <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
             <Stack spacing={2}>
               <TextField label="Plan Name" value={planName} onChange={(e) => setPlanName(e.target.value)} required fullWidth />
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+                  Applies to
+                </Typography>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  color="primary"
+                  value={scope}
+                  onChange={(e, value) => {
+                    if (!value) return; // keep one selected
+                    setScope(value);
+                    // Mapped items depend on the customer, so an item picked under one scope may
+                    // not be valid under another - start the item over whenever the scope changes.
+                    setItemCode('');
+                    if (value !== 'CUSTOMER_ITEM') setCustomer(null);
+                  }}
+                  sx={{ flexWrap: 'wrap' }}
+                >
+                  {Object.entries(SCOPES).map(([value, s]) => (
+                    <ToggleButton key={value} value={value} sx={{ textTransform: 'none', px: 2 }}>
+                      {s.label}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.75 }}>
+                  {SCOPES[scope].help}
+                </Typography>
+              </Box>
+              {scope === 'ITEM' && (
+                <Autocomplete
+                  options={itemCodeOptions}
+                  value={itemCode || null}
+                  filterOptions={(x) => x}
+                  onInputChange={(e, value, reason) => {
+                    if (reason === 'input') setItemSearch(value);
+                  }}
+                  onChange={(e, value) => setItemCode(value || '')}
+                  renderInput={(params) => <TextField {...params} label="Item" required placeholder="Search by item code or name" />}
+                  fullWidth
+                />
+              )}
+              {scope === 'CUSTOMER_ITEM' && (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <Autocomplete
                   options={customerOptions}
                   value={customer}
                   isOptionEqualToValue={(opt, val) => opt.id === val.id}
-                  getOptionLabel={(opt) => `${opt.customer_code} - ${opt.customer_name}`}
+                  // Name only (customer code hidden); falls back to the code only for a blank name.
+                  getOptionLabel={(opt) => opt.customer_name?.trim() || opt.customer_code}
+                  // Keyed by id - customers can share a name across divisions, and MUI keys options
+                  // by label by default, which would collide.
+                  renderOption={(props, opt) => (
+                    <li {...props} key={opt.id}>
+                      {opt.customer_name?.trim() || opt.customer_code}
+                    </li>
+                  )}
                   filterOptions={(x) => x}
                   onInputChange={(e, value) => setCustomerSearch(value)}
                   onChange={(e, value) => {
@@ -293,13 +372,14 @@ export default function InspectionPlanBuilder() {
                   {mappedItems?.map((it) => (
                     <MenuItem key={it.item_id} value={it.item_code}>
                       {it.item_code}
-                      {it.size ? ` (${it.size})` : ''} - {it.item_name}
+                      {formatDimensions(it) ? ` (${formatDimensions(it)})` : ''} - {it.item_name}
                     </MenuItem>
                   ))}
                 </TextField>
               </Stack>
+              )}
               {/* No Inspection Type picker - one plan is used for both First Piece (FPI) and
-                  Last Piece (LPI) inspections of this customer + item. */}
+                  Last Piece (LPI) inspections. */}
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
                   label="Sample Size"

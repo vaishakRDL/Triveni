@@ -5,6 +5,7 @@ const machineRepository = require('../repositories/machine.repository');
 const shiftRepository = require('../repositories/shift.repository');
 const downtimeLogRepository = require('../repositories/downtimeLog.repository');
 const ApiError = require('../utils/ApiError');
+const { reachesPlannedQty } = require('../utils/producedWeight');
 const auditService = require('./audit.service');
 const websocketService = require('./websocket.service');
 
@@ -37,7 +38,8 @@ async function listUnassigned(filters) {
 
 async function listByMachine({ machineId, shiftId, scheduleDate }) {
   if (!scheduleDate) throw ApiError.badRequest('scheduleDate is required');
-  return poDetailRepository.findByMachine({ machineId, scheduleDate, shiftId });
+  // Includes pending rows carried forward from earlier dates/shifts - see findPlanWithCarryForward.
+  return poDetailRepository.findPlanWithCarryForward({ machineId, scheduleDate, shiftId });
 }
 
 /** Every active shift, in start_time order - used for the Shift dropdown on both the Production
@@ -241,13 +243,14 @@ async function resetProduction(id, req) {
 
 /** Operators log actual production against a row here - independent of scheduling/assignment,
  * so it works whether the row is currently scheduled or not. This only completes a RUNNING or
- * STOPPED row if the saved quantity actually reaches the planned quantity (see
+ * STOPPED row once its Produced Weight at the saved quantity reaches the planned Qty (see
+ * utils/producedWeight.js#reachesPlannedQty and
  * poDetailRepository.updateProducedQty) - entering a smaller interim tally just records it. */
 async function updateProducedQty(id, producedQty, req) {
   const row = await poDetailRepository.findById(id);
   if (!row) throw ApiError.notFound('Machine planning row not found');
 
-  await poDetailRepository.updateProducedQty(id, producedQty);
+  await poDetailRepository.updateProducedQty(id, producedQty, reachesPlannedQty(row, producedQty));
   const updated = await poDetailRepository.findById(id);
   await auditService.fromRequest(req, {
     action: 'UPDATE',

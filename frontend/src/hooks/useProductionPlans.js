@@ -33,7 +33,7 @@ export function useImportRows(importId, { view, page, pageSize }) {
 export function useConfirmImport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ importId, orderDate, shiftId }) => api.confirmImport(importId, orderDate, shiftId),
+    mutationFn: ({ importId, orderDate, shiftId, selection }) => api.confirmImport(importId, orderDate, shiftId, selection),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['production-plans'] }),
   });
 }

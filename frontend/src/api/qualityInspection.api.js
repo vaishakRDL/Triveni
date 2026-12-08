@@ -26,6 +26,7 @@ export const recordDecision = (id, payload) => axiosClient.post(`/quality-inspec
 export const reopenInspection = (id) => axiosClient.post(`/quality-inspections/${id}/reopen`).then((r) => r.data.data);
 
 export const releaseToInventory = (id) => axiosClient.post(`/quality-inspections/${id}/release`).then((r) => r.data.data);
+export const retryExternalSync = (id) => axiosClient.post(`/quality-inspections/${id}/external-sync`).then((r) => r.data.data);
 
 export const downloadInspectionPdf = async (id, inspectionNo) => {
   const response = await axiosClient.get(`/quality-inspections/${id}/pdf`, { responseType: 'blob' });

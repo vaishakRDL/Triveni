@@ -21,10 +21,11 @@ const MARKER = 'DEMO_DASHBOARD_SEED';
 const ORDER_PREFIX = 'DEMO-';
 const CUSTOMERS = ['SG MART (JW)', 'JSW STEEL', 'TATA BLUESCOPE', 'ARCELOR NIPPON'];
 const ITEMS = [
-  { code: 'CR', size: '1.2X1250XC', division: 'SSD' },
-  { code: 'HR', size: '2.0X1250XC', division: 'SSD' },
-  { code: 'PPGL', size: '0.4X1220X612', division: 'SSD' },
-  { code: 'GP', size: '0.8X1219XC', division: 'CSD' },
+  // coilSize is the operator-typed Coil Info text; thick/width/length are the line item's dimensions.
+  { code: 'CR', thick: 1.2, width: 1250, length: null, coilSize: '1.2X1250XC', division: 'SSD' },
+  { code: 'HR', thick: 2.0, width: 1250, length: null, coilSize: '2.0X1250XC', division: 'SSD' },
+  { code: 'PPGL', thick: 0.4, width: 1220, length: 612, coilSize: '0.4X1220X612', division: 'SSD' },
+  { code: 'GP', thick: 0.8, width: 1219, length: null, coilSize: '0.8X1219XC', division: 'CSD' },
 ];
 const OPERATORS = ['KRISHANA', 'RAMESH', 'SURESH', 'ANIL'];
 const BREAKDOWN_REASONS = ['Machine Breakdown', 'Material Shortage', 'Quality Issue', 'Power Outage', 'Planned Maintenance', 'Other'];
@@ -83,11 +84,11 @@ async function seedData(conn) {
     const item = pick(ITEMS);
     const [res] = await conn.query(
       `INSERT INTO machine_planning
-         (order_id, customer_name, priority, item_code, division, size, lot_no, source_order_no, quantity, produced_qty,
+         (order_id, customer_name, priority, item_code, division, thick, width, length, lot_no, source_order_no, quantity, produced_qty,
           production_status, production_start_at, production_end_at, coil_no, grade, coil_size, coil_wt,
           schedule_date, shift_id, machine_id, operator_name, created_at, updated_at)
-       VALUES (:orderId, :customer, :prio, :itemCode, :division, :size, :lotNo, :sourceOrderNo, :quantity, :producedQty,
-          :status, :startAt, :endAt, :coilNo, 'IS2062', :size, :coilWt,
+       VALUES (:orderId, :customer, :prio, :itemCode, :division, :thick, :width, :length, :lotNo, :sourceOrderNo, :quantity, :producedQty,
+          :status, :startAt, :endAt, :coilNo, 'IS2062', :coilSize, :coilWt,
           :scheduleDate, :shiftId, :machineId, :operator, :createdAt, :updatedAt)`,
       {
         orderId: r.orderId,
@@ -95,7 +96,10 @@ async function seedData(conn) {
         prio: pick(['P1', 'P2', 'P3']),
         itemCode: item.code,
         division: item.division,
-        size: item.size,
+        thick: item.thick,
+        width: item.width,
+        length: item.length,
+        coilSize: item.coilSize,
         lotNo: `L-${randInt(10, 99)}`,
         sourceOrderNo: r.sourceOrderNo,
         quantity: r.quantity,
