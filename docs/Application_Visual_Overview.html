@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Triveni Steel ERP – Visual Application Overview</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy: #0b2545; --blue: #1d4ed8; --sky: #e8f0fe; --line: #d6dde8; --ink: #1f2937; --muted: #5b6474; --green: #15803d; --amber: #b45309; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: var(--ink); font-size: 9.6pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; padding: 0 14mm; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; }
+.page:last-child { page-break-after: auto; }
+.hdr { height: 13mm; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid var(--navy); padding-bottom: 2mm; margin-bottom: 4mm; flex-shrink: 0; }
+.hdr .brand { font-weight: 700; color: var(--navy); font-size: 9pt; letter-spacing: .4px; }
+.hdr .brand span { color: var(--blue); font-weight: 600; }
+.hdr .sec { font-size: 8.5pt; color: var(--muted); }
+.ftr { position: absolute; left: 14mm; right: 14mm; bottom: 6mm; border-top: 1px solid var(--line); padding-top: 1.8mm; display: flex; justify-content: space-between; font-size: 7.6pt; color: var(--muted); }
+.content { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 13mm; }
+.hero { background: linear-gradient(120deg, var(--navy) 0%, #12407a 100%); color: #fff; border-radius: 8px; padding: 5mm 6mm; }
+.hero h1 { font-size: 22pt; line-height: 1.15; }
+.hero .sub { color: #bcd2f5; font-size: 10pt; margin-top: 1mm; }
+.hero p { color: #e2ebf8; margin-top: 2.2mm; font-size: 9.6pt; }
+.modules { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2mm; }
+.modules div { border: 1px solid var(--line); border-top: 3px solid var(--blue); border-radius: 5px; padding: 1.6mm 2mm; font-size: 8pt; color: var(--muted); }
+.modules b { display: block; color: var(--navy); font-size: 8.8pt; margin-bottom: .3mm; }
+.mod { display: flex; flex-direction: column; gap: 2mm; }
+.mod-head { display: flex; align-items: baseline; gap: 3mm; }
+.mod-head .num { background: var(--navy); color: #fff; font-weight: 700; font-size: 9pt; border-radius: 4px; padding: .4mm 2mm; }
+.mod-head h2 { font-size: 13.5pt; color: var(--navy); }
+.mod-head .app { margin-left: auto; font-size: 7.6pt; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--blue); background: var(--sky); border-radius: 3px; padding: .4mm 2mm; }
+.desc { color: #334155; }
+.shot { border: 1px solid #c7d0dd; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 8px rgba(11, 37, 69, .10); }
+.shot img { display: block; width: 100%; }
+.pair .shot { width: 150mm; margin: 0 auto; }
+.cap { font-size: 7.8pt; color: var(--muted); margin-top: 1.2mm; text-align: center; }
+.callout { border: 1px solid #f3c77a; border-left: 4px solid var(--amber); background: #fffaf0; border-radius: 6px; padding: 2.6mm 3.4mm; }
+.callout h3 { font-size: 10pt; color: var(--amber); margin-bottom: .8mm; }
+.flow { display: flex; align-items: stretch; }
+.flow .st { flex: 1; text-align: center; border: 1px solid var(--line); border-radius: 5px; background: #f7f9fc; padding: 1.8mm 1mm; font-size: 8.2pt; }
+.flow .st b { display: block; color: var(--navy); font-size: 8.8pt; }
+.flow .st.hl { background: var(--sky); border-color: #b6c9f2; }
+.flow .ar { width: 5mm; display: flex; align-items: center; justify-content: center; color: var(--blue); font-weight: 700; }
+.note { font-size: 7.8pt; color: var(--muted); }
+</style></head>
+<body>
+
+<!-- PAGE 1 -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Visual Application Overview</span></div><div class="sec">Application Overview</div></div>
+  <div class="content">
+    <div class="hero">
+      <h1>Triveni Steel ERP</h1>
+      <div class="sub">Production Planning · Shop Floor · Quality · Finished-Goods Inventory</div>
+      <p>One application for the complete production flow – importing the production plan, running jobs on the machines, inspecting quality and keeping finished-goods stock. Office users work in the ERP; machine operators use the Operator app on a tablet at each machine.</p>
+    </div>
+    <div class="modules">
+      <div><b>Dashboard</b>Live floor status</div>
+      <div><b>Import Order</b>Plan into system</div>
+      <div><b>Machine Planning</b>Lines per machine</div>
+      <div><b>Operator Screen</b>Run &amp; record jobs</div>
+      <div><b>Quality</b>Inspect &amp; release</div>
+      <div><b>Inventory</b>Stock in kg</div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num">1</span><h2>Dashboard</h2><span class="app">Office application</span></div>
+      <div class="desc">Provides a live overview of production: how many machines are <b>Running</b>, <b>Idle</b> or <b>Down</b>, overall <b>OEE</b>, and for every machine the produced weight against target (kg), runtime, downtime, availability and performance. Clicking a machine opens its detailed performance page.</div>
+      <div class="shot"><img src="images/overview/ov-dashboard.png" alt="Dashboard"></div>
+      <div class="cap">Production Floor dashboard – summary cards, status filter and one card per machine.</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Visual Application Overview · v1.0.0</span><span>Page 1 of 5</span></div>
+</section>
+
+<!-- PAGE 2 -->
+<section class="page pair">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Visual Application Overview</span></div><div class="sec">Order Import &amp; Production Planning</div></div>
+  <div class="content">
+    <div class="mod">
+      <div class="mod-head"><span class="num">2</span><h2>Import Production Order</h2><span class="app">Office application</span></div>
+      <div class="desc">Imports production orders from an <b>Excel workbook</b> or the external <b>Production Plan API</b>. Every row is validated against the Machine, Customer and Item masters; the planner then selects the valid rows, picks a Schedule Date and Shift, and the system creates a Production Order (e.g. <i>ORD-2650-0001</i>) that is immediately available for production.</div>
+      <div class="shot"><img src="images/overview/ov-import.png" alt="Import Production Order"></div>
+      <div class="cap">Upload Production Order – plan fetched from the API, Validation Summary with Total / Valid / Invalid rows, then Review &amp; Schedule.</div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num">3</span><h2>Machine Planning</h2><span class="app">Office application</span></div>
+      <div class="desc">Shows the production order lines allocated to each machine for a chosen date and shift – the machine, date and shift come from the imported plan. Planners follow each line's status, produced sheets/slits and produced weight; lines not finished on their date are <b>carried forward</b> automatically.</div>
+      <div class="shot"><img src="images/overview/ov-machine-planning.png" alt="Machine Planning"></div>
+      <div class="cap">Machine Planning – filter by Date, Machine and Shift, then Load.</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Visual Application Overview · v1.0.0</span><span>Page 2 of 5</span></div>
+</section>
+
+<!-- PAGE 3 -->
+<section class="page pair">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Visual Application Overview</span></div><div class="sec">Production Execution</div></div>
+  <div class="content">
+    <div class="mod">
+      <div class="mod-head"><span class="num">4</span><h2>Operator Screen</h2><span class="app">Operator application</span></div>
+      <div class="desc">Runs on a tablet at each machine. Operators see the jobs assigned to their machine, enter <b>Coil Info</b>, <b>Start / Stop / Resume</b> a job and record the <b>produced sheets / slits</b>. The produced weight is calculated automatically, and a job is completed when it reaches the planned quantity.</div>
+      <div class="shot"><img src="images/overview/ov-operator-plan.png" alt="Operator machine planning"></div>
+      <div class="cap">Operator job list – production timer and status, produced sheets/slits, produced weight and Coil Info per job.</div>
+    </div>
+    <div class="mod">
+      <div class="desc">The operator <b>Home</b> screen shows the machine's live shift status (run hours, idle time, down time) and OEE, and gives quick access to job planning, <b>downtime reporting</b>, machine <b>checklists</b> and the shift's <b>Operator Log</b>.</div>
+      <div class="shot"><img src="images/overview/ov-operator-home.png" alt="Operator home"></div>
+      <div class="cap">Operator Home – live shift figures, OEE performance and module tiles.</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Visual Application Overview · v1.0.0</span><span>Page 3 of 5</span></div>
+</section>
+
+<!-- PAGE 4 -->
+<section class="page pair">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Visual Application Overview</span></div><div class="sec">Quality Management</div></div>
+  <div class="content">
+    <div class="mod">
+      <div class="mod-head"><span class="num">5</span><h2>Quality Inspection</h2><span class="app">Office application</span></div>
+      <div class="desc">A <b>First Piece Inspection</b> is done when production of a line starts and a <b>Last Piece Inspection</b> when it is completed. Inspectors record the measured parameters (Pass / Fail), defects and a decision – Approved, Approved with Deviation, Partially Accepted, Rework Required, Rejected or Hold. An approved Last Piece Inspection is then <b>released to inventory</b>.</div>
+      <div class="shot"><img src="images/overview/ov-quality-report.png" alt="Quality inspection report"></div>
+      <div class="cap">Inspection report – line item details, “Ready to release” banner and measured parameters.</div>
+    </div>
+    <div class="callout">
+      <h3>External API integration on Release to Inventory</h3>
+      When an inspection is <b>released to inventory</b>, the application triggers an <b>external API integration</b> that sends the release information – the order line and its produced quantity – to the connected planning system. The stock release is never undone by a communication problem: the update is retried automatically, and the report shows whether it was sent, is pending or failed (with a Retry option).
+    </div>
+    <div class="mod">
+      <div class="shot"><img src="images/overview/ov-quality-list.png" alt="All inspections"></div>
+      <div class="cap">All Inspections – every report with stage, order / lot, produced quantity, result and stock status.</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Visual Application Overview · v1.0.0</span><span>Page 4 of 5</span></div>
+</section>
+
+<!-- PAGE 5 -->
+<section class="page pair">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Visual Application Overview</span></div><div class="sec">Inventory Management</div></div>
+  <div class="content">
+    <div class="mod">
+      <div class="mod-head"><span class="num">6</span><h2>Inventory</h2><span class="app">Office application</span></div>
+      <div class="desc">Provides visibility of finished-goods stock in <b>kg</b> by item, size, batch and location. Stock enters only through <b>Release to Inventory</b>; <b>Dispatch</b>, <b>Transfer</b>, <b>Adjustment</b> and <b>Hold</b> record every movement, traceable in Transactions and in the item Ledger with a running balance.</div>
+      <div class="shot"><img src="images/overview/ov-inventory-stock.png" alt="Inventory stock"></div>
+      <div class="cap">Stock – movement actions, stock totals and the stock summary by item and size.</div>
+    </div>
+    <div class="mod">
+      <div class="shot"><img src="images/overview/ov-inventory-ledger.png" alt="Inventory ledger"></div>
+      <div class="cap">Ledger – every receipt and movement of an item with In / Out / Balance (kg), exportable to Excel.</div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><h2 style="font-size:11.5pt">How inventory connects with production and quality</h2></div>
+      <div class="flow">
+        <div class="st"><b>Import Order</b>Lines scheduled</div><div class="ar">›</div>
+        <div class="st"><b>Operator</b>Produce &amp; complete</div><div class="ar">›</div>
+        <div class="st"><b>Quality</b>Last Piece approved</div><div class="ar">›</div>
+        <div class="st hl"><b>Release</b>Accepted qty → kg</div><div class="ar">›</div>
+        <div class="st hl"><b>Inventory</b>Stock &amp; movements</div>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Visual Application Overview · v1.0.0</span><span>Page 5 of 5</span></div>
+</section>
+
+</body></html>

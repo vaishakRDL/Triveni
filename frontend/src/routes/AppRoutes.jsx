@@ -22,6 +22,8 @@ import ReportTemplateBuilder from '../pages/quality/ReportTemplateBuilder';
 import InventoryLayout from '../pages/inventory/InventoryLayout';
 import UserManagement from '../pages/users/UserManagement';
 import RoleManagement from '../pages/users/RoleManagement';
+import ReportsPage from '../pages/reports/ReportsPage';
+import CoilConsumptionPage from '../pages/coils/CoilConsumptionPage';
 import { PERMISSIONS } from '../constants';
 
 export default function AppRoutes() {
@@ -90,6 +92,13 @@ export default function AppRoutes() {
 
         <Route element={<ProtectedRoute permission={PERMISSIONS.INVENTORY_VIEW} />}>
           <Route path="/inventory" element={<InventoryLayout />} />
+        </Route>
+
+        <Route element={<ProtectedRoute permission={PERMISSIONS.REPORT_VIEW} />}>
+          <Route path="/reports" element={<ReportsPage />} />
+        </Route>
+        <Route element={<ProtectedRoute permission={PERMISSIONS.COIL_VIEW} />}>
+          <Route path="/coil-consumption" element={<CoilConsumptionPage />} />
         </Route>
 
         <Route element={<ProtectedRoute permission={PERMISSIONS.USER_MANAGE} />}>

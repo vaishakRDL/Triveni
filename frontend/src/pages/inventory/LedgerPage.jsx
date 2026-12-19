@@ -32,9 +32,10 @@ const COLUMNS = [
   { key: 'coil_no', label: 'Coil No', render: (row) => row.coil_no || '—' },
   { key: 'lot_no', label: 'Lot No', render: (row) => row.lot_no || '—' },
   { key: 'warehouse_code', label: 'Location', render: (row) => `${row.warehouse_code} / ${row.location_code}` },
-  { key: 'qty_in', label: 'In', render: (row) => (Number(row.qty_in) > 0 ? Number(row.qty_in).toLocaleString() : '—') },
-  { key: 'qty_out', label: 'Out', render: (row) => (Number(row.qty_out) > 0 ? Number(row.qty_out).toLocaleString() : '—') },
-  { key: 'running_balance', label: 'Balance', render: (row) => <strong>{Number(row.running_balance).toLocaleString()}</strong> },
+  { key: 'pieces', label: 'Sheets / Slits', render: (row) => (row.pieces != null ? Number(row.pieces).toLocaleString('en-IN') : '—') },
+  { key: 'qty_in', label: 'In (kg)', render: (row) => (Number(row.qty_in) > 0 ? Number(row.qty_in).toLocaleString() : '—') },
+  { key: 'qty_out', label: 'Out (kg)', render: (row) => (Number(row.qty_out) > 0 ? Number(row.qty_out).toLocaleString() : '—') },
+  { key: 'running_balance', label: 'Balance (kg)', render: (row) => <strong>{Number(row.running_balance).toLocaleString()}</strong> },
 ];
 
 /** The full Inventory Ledger for one item(+size/+batch) - a running on-hand balance, oldest

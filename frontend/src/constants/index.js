@@ -134,6 +134,9 @@ export const PERMISSIONS = {
   MASTER_DATA_MANAGE: 'master_data.manage',
   SYSTEM_SETTINGS_VIEW: 'system_settings.view',
   SYSTEM_SETTINGS_MANAGE: 'system_settings.manage',
+  REPORT_VIEW: 'report.view',
+  COIL_VIEW: 'coil.view',
+  COIL_MANAGE: 'coil.manage',
 };
 
 // Vertical space MainLayout takes around every page: app-bar Toolbar (64) + main padding (24 top

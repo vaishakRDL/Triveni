@@ -39,7 +39,9 @@ const COLUMNS = [
   { key: 'order_no', label: 'Order No', render: (row) => row.order_no || '—' },
   { key: 'coil_no', label: 'Coil No', render: (row) => row.coil_no || '—' },
   { key: 'lot_no', label: 'Lot No', render: (row) => row.lot_no || '—' },
-  { key: 'quantity', label: 'Quantity' },
+  // Stock is counted in KG; Sheets / Slits is kept for reference on Quality releases only.
+  { key: 'quantity', label: 'Quantity (kg)', render: (row) => <strong>{Number(row.quantity).toLocaleString('en-IN')}</strong> },
+  { key: 'pieces', label: 'Sheets / Slits', render: (row) => (row.pieces != null ? Number(row.pieces).toLocaleString('en-IN') : '—') },
   { key: 'warehouse_code', label: 'Location', render: (row) => `${row.warehouse_code} / ${row.location_code}` },
   { key: 'created_by_name', label: 'User', render: (row) => row.created_by_name || '—' },
   { key: 'created_at', label: 'Date', render: (row) => dayjs(row.created_at).format('DD-MMM-YYYY HH:mm') },

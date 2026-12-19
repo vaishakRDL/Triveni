@@ -64,6 +64,14 @@ function getCurrentShift(shiftOptions, now) {
   );
 }
 
+/** The next shift to start after `now` (used between shifts), by start time; wraps to tomorrow's first. */
+function getNextShift(shiftOptions, now) {
+  if (!shiftOptions?.length) return null;
+  const nowStr = now.format('HH:mm:ss');
+  const sorted = [...shiftOptions].sort((a, b) => (a.startTime > b.startTime ? 1 : -1));
+  return sorted.find((s) => s.startTime > nowStr) || sorted[0];
+}
+
 function formatDuration(totalMinutes) {
   const mins = Math.max(0, Math.round(totalMinutes || 0));
   const h = Math.floor(mins / 60);
@@ -209,10 +217,7 @@ function MetricTile({ icon, color, label, value, unit }) {
 
 function KpiCard({ icon, color, label, value, unit, sub, subColor }) {
   return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 2, borderRadius: 2.5, flex: 1, minWidth: 160, boxShadow: (theme) => theme.shadows[3] }}
-    >
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: 2.5, flex: 1, minWidth: 160, boxShadow: (theme) => theme.shadows[3] }}>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
         <Box
           sx={{
@@ -242,7 +247,11 @@ function KpiCard({ icon, color, label, value, unit, sub, subColor }) {
         )}
       </Typography>
       {sub && (
-        <Typography variant="caption" color={subColor || 'text.secondary'} sx={{ display: 'flex', alignItems: 'center', gap: 0.3, mt: 0.5 }}>
+        <Typography
+          variant="caption"
+          color={subColor || 'text.secondary'}
+          sx={{ display: 'flex', alignItems: 'center', gap: 0.3, mt: 0.5 }}
+        >
           {sub}
         </Typography>
       )}
@@ -308,7 +317,11 @@ export default function Home() {
   const machine = machines?.data?.find((m) => String(m.id) === String(machineId));
   const currentShift = getCurrentShift(shiftOptions, now);
 
-  const runtime = oee?.runtimeAnalytics;
+  const nextShift = currentShift ? null : getNextShift(shiftOptions, now);
+  // During a shift: that shift's figures. Between shifts (or with no shift set up): today's totals
+  // so far, so the machine info stays visible instead of disappearing until the next shift starts.
+  const runtime = currentShift ? oee?.runtimeAnalytics : oee?.todayTotals;
+  const periodLabel = currentShift ? 'this shift' : 'today';
   const runHoursLabel = formatDuration(runtime?.runningMinutes);
   const idleLabel = formatDuration(runtime?.idleMinutes);
   // Setup is folded into "Down Time" here - the operator's top-line summary keeps to the three
@@ -333,14 +346,12 @@ export default function Home() {
       <TopBar title={machine ? `${machine.machine_code} · ${machine.machine_name}` : 'Select a Machine'} />
 
       <Box sx={{ p: { xs: 2, sm: 3 }, flexGrow: 1, width: '100%' }}>
-        {!machineId ? null : !currentShift ? (
-          <Alert severity="info" sx={{ mb: 3 }}>
-            No shift is running right now - once one starts, live production numbers will appear here.
-          </Alert>
-        ) : (
+        {!machineId ? null : (
           <>
             <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-              LIVE · {currentShift.shiftName} ({currentShift.startTime?.slice(0, 5)}–{currentShift.endTime?.slice(0, 5)})
+              {currentShift
+                ? `LIVE · ${currentShift.shiftName} (${currentShift.startTime?.slice(0, 5)}–${currentShift.endTime?.slice(0, 5)})`
+                : `BETWEEN SHIFTS · TODAY SO FAR${nextShift ? ` · NEXT: ${nextShift.shiftName} AT ${nextShift.startTime?.slice(0, 5)}` : ''}`}
             </Typography>
             <Stack direction="row" spacing={2} sx={{ mb: 3 }} flexWrap="wrap" useFlexGap>
               <KpiCard
@@ -348,7 +359,7 @@ export default function Home() {
                 color="success"
                 label="Run Hours"
                 value={runHoursLabel}
-                sub="Running this shift"
+                sub={`Running ${periodLabel}`}
               />
               <KpiCard
                 icon={<PauseCircleIcon fontSize="small" />}
@@ -357,13 +368,7 @@ export default function Home() {
                 value={idleLabel}
                 sub="No work assigned"
               />
-              <KpiCard
-                icon={<BuildIcon fontSize="small" />}
-                color="error"
-                label="Down Time"
-                value={downLabel}
-                sub="Downtime + setup"
-              />
+              <KpiCard icon={<BuildIcon fontSize="small" />} color="error" label="Down Time" value={downLabel} sub="Downtime + setup" />
               <KpiCard
                 icon={<StatusIcon fontSize="small" />}
                 color={statusMeta.color === 'default' ? 'secondary' : statusMeta.color}
@@ -464,13 +469,35 @@ export default function Home() {
                       <OeeRing value={oeeMetrics.oeePercent} color={oeeColor(oeeMetrics.oeePercent)} />
                       <Box sx={{ flexGrow: 1, width: '100%' }}>
                         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }}>
-                          <AdditionalInfoTile icon={<SpeedIcon fontSize="small" />} label="Production Rate" value={`${oeeMetrics.productionRate}/hr`} />
-                          <AdditionalInfoTile icon={<Inventory2Icon fontSize="small" />} label="Capacity" value={oeeMetrics.capacityPerDay ? `${oeeMetrics.capacityPerDay}/day` : '—'} />
-                          <AdditionalInfoTile icon={<UpdateIcon fontSize="small" />} label="Last Updated" value={formatRelative(dataUpdatedAt, now)} />
+                          <AdditionalInfoTile
+                            icon={<SpeedIcon fontSize="small" />}
+                            label="Production Rate"
+                            value={`${oeeMetrics.productionRate}/hr`}
+                          />
+                          <AdditionalInfoTile
+                            icon={<Inventory2Icon fontSize="small" />}
+                            label="Capacity"
+                            value={oeeMetrics.capacityPerDay ? `${oeeMetrics.capacityPerDay}/day` : '—'}
+                          />
+                          <AdditionalInfoTile
+                            icon={<UpdateIcon fontSize="small" />}
+                            label="Last Updated"
+                            value={formatRelative(dataUpdatedAt, now)}
+                          />
                         </Box>
                         <Stack direction="row" spacing={2}>
-                          <MetricTile icon={<CheckCircleIcon fontSize="small" />} color="success" label="Good Count" value={oeeMetrics.goodCount} />
-                          <MetricTile icon={<CancelIcon fontSize="small" />} color="error" label="Reject Count" value={oeeMetrics.rejectCount} />
+                          <MetricTile
+                            icon={<CheckCircleIcon fontSize="small" />}
+                            color="success"
+                            label="Good Count"
+                            value={oeeMetrics.goodCount}
+                          />
+                          <MetricTile
+                            icon={<CancelIcon fontSize="small" />}
+                            color="error"
+                            label="Reject Count"
+                            value={oeeMetrics.rejectCount}
+                          />
                         </Stack>
                       </Box>
                     </Stack>

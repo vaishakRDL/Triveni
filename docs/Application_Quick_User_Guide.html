@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Triveni Steel ERP – Quick User Guide</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy: #0b2545; --blue: #1d4ed8; --sky: #e8f0fe; --line: #d6dde8; --ink: #1f2937; --muted: #5b6474; --green: #15803d; --amber: #b45309; --red: #b91c1c; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: var(--ink); font-size: 9.3pt; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; padding: 0 13mm; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; }
+.page:last-child { page-break-after: auto; }
+.hdr { height: 13mm; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid var(--navy); padding-bottom: 2.2mm; margin-bottom: 3.6mm; flex-shrink: 0; }
+.hdr .brand { font-weight: 700; color: var(--navy); font-size: 9pt; letter-spacing: .4px; }
+.hdr .brand span { color: var(--blue); font-weight: 600; }
+.hdr .sec { font-size: 8.5pt; color: var(--muted); }
+.ftr { position: absolute; left: 13mm; right: 13mm; bottom: 6mm; border-top: 1px solid var(--line); padding-top: 1.8mm; display: flex; justify-content: space-between; font-size: 7.6pt; color: var(--muted); }
+.content { flex: 1; display: flex; flex-direction: column; gap: 2.9mm; padding-bottom: 13.5mm; justify-content: space-between; }
+h1 { font-size: 19pt; color: var(--navy); line-height: 1.15; }
+h2 { font-size: 13pt; color: var(--navy); display: flex; align-items: center; gap: 6px; }
+h2 .num { background: var(--navy); color: #fff; font-size: 9pt; width: 18px; height: 18px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; }
+h3 { font-size: 10.2pt; color: var(--blue); margin-bottom: 1.4mm; }
+p.lead { font-size: 9.4pt; color: #334155; }
+.muted { color: var(--muted); }
+b, strong { font-weight: 600; color: #0f172a; }
+ul.tight { padding-left: 4.2mm; } ul.tight li { margin: .2mm 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3.2mm; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 2.2mm 2.8mm; background: #fff; }
+.card.soft { background: #f7f9fc; }
+.card.accent { border-left: 3px solid var(--blue); }
+.card h4 { font-size: 9.4pt; color: var(--navy); margin-bottom: .8mm; }
+.tag { display: inline-block; font-size: 7.4pt; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--blue); background: var(--sky); border-radius: 3px; padding: .3mm 1.6mm; margin-bottom: 1.2mm; }
+.hero { background: linear-gradient(120deg, var(--navy) 0%, #12407a 100%); color: #fff; border-radius: 8px; padding: 4mm 5.5mm; }
+.hero h1 { color: #fff; font-size: 21pt; }
+.hero .sub { color: #bcd2f5; font-size: 10pt; margin-top: 1mm; }
+.hero p { color: #e2ebf8; margin-top: 1.8mm; font-size: 9.2pt; }
+table { width: 100%; border-collapse: collapse; font-size: 8.7pt; }
+th { background: var(--navy); color: #fff; font-weight: 600; text-align: left; padding: 1.2mm 2mm; }
+td { border-bottom: 1px solid var(--line); padding: 1.1mm 2mm; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fc; }
+td.mod { font-weight: 600; color: var(--navy); white-space: nowrap; }
+/* module group cards */
+.group { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.group .gh { background: var(--sky); color: var(--navy); font-weight: 700; font-size: 8.4pt; letter-spacing: .4px; text-transform: uppercase; padding: 1.4mm 2.6mm; }
+.group .gb { padding: 2mm 2.6mm; display: flex; flex-direction: column; gap: 1.2mm; }
+.group .gb div b { color: var(--navy); }
+/* flow */
+.flow { display: flex; align-items: stretch; gap: 0; }
+.step { flex: 1; border: 1px solid var(--line); border-top: 3px solid var(--blue); border-radius: 6px; padding: 1.6mm 2mm; background: #fff; font-size: 8.3pt; line-height: 1.32; }
+.step .n { display: inline-flex; width: 15px; height: 15px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 7.6pt; font-weight: 700; align-items: center; justify-content: center; margin-right: 3px; }
+.step .t { font-weight: 700; color: var(--navy); font-size: 8.9pt; }
+.step .who { display: block; color: var(--blue); font-size: 7.5pt; font-weight: 600; margin: .6mm 0 .8mm; text-transform: uppercase; letter-spacing: .3px; }
+.step.q { border-top-color: var(--green); }
+.step.s { border-top-color: var(--amber); }
+.arrow { display: flex; align-items: center; justify-content: center; width: 4.2mm; color: var(--blue); font-weight: 700; font-size: 11pt; }
+.decision { border: 1px dashed #94a3b8; border-radius: 6px; padding: 2.2mm 3mm; background: #fbfcfe; }
+.pill { display: inline-block; border-radius: 10px; padding: .2mm 2mm; font-size: 7.8pt; font-weight: 600; margin: .4mm .6mm .4mm 0; }
+.pg { background: #dcfce7; color: var(--green); } .pa { background: #fef3c7; color: var(--amber); } .pr { background: #fee2e2; color: var(--red); } .pb { background: var(--sky); color: var(--blue); } .pn { background: #eef2f7; color: #475569; }
+.mini td, .mini th { font-size: 8.3pt; padding: 1mm 1.8mm; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: .8mm 3mm; font-size: 8.6pt; }
+.kv b { color: var(--navy); white-space: nowrap; }
+.formula { font-family: Consolas, monospace; font-size: 8.4pt; background: #f1f5f9; border-radius: 4px; padding: 1.2mm 2mm; display: block; margin: 1mm 0; }
+.check li { list-style: none; position: relative; padding-left: 4.6mm; margin: .3mm 0; }
+.check li::before { content: '✓'; position: absolute; left: 0; color: var(--green); font-weight: 700; }
+.note { font-size: 8.2pt; color: var(--muted); }
+</style></head>
+<body>
+
+<!-- ======================= PAGE 1 ======================= -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Quick User Guide</span></div><div class="sec">Application Overview</div></div>
+  <div class="content">
+    <div class="hero">
+      <h1>Triveni Steel ERP – Quick User Guide</h1>
+      <div class="sub">Production Planning · Shop Floor · Quality · Finished-Goods Inventory</div>
+      <p>The Triveni Steel ERP is the company's system for <b style="color:#fff">planning steel-processing work on machines, recording production on the shop floor, inspecting quality, and keeping finished-goods stock</b>. It replaces separate spreadsheets and paper forms with one shared, traceable flow – from the imported production plan to stock in the store.</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card accent">
+        <h3>Business problems it solves</h3>
+        <ul class="tight">
+          <li>One place to import and validate the daily machine-wise process plan (Excel or external API).</li>
+          <li>Operators see exactly what to run and record production, coil details and downtime at the machine.</li>
+          <li>Managers get a live view of every machine – running, idle or down – and its efficiency (OEE).</li>
+          <li>No material reaches stock until a Last Piece Inspection approves it – quality is mandatory and traceable.</li>
+          <li>Finished-goods stock is kept in <b>kg</b>, with every movement recorded in a ledger.</li>
+        </ul>
+      </div>
+      <div class="card accent">
+        <h3>Key capabilities</h3>
+        <ul class="tight">
+          <li>Plan import with row-by-row validation and automatic <b>Order No</b> (e.g. ORD-2650-0001).</li>
+          <li>Start / Stop / Resume of jobs, produced sheets/slits, Coil Info, downtime and checklists.</li>
+          <li>Automatic produced-weight calculation and automatic job completion by weight.</li>
+          <li>First &amp; Last Piece Inspections, decisions, defects, CAPA, observations, PDF/Excel reports.</li>
+          <li>Stock receipt on release, Dispatch, Transfer, Adjustment, Hold, ledger with running balance.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <h3>Two applications, one shared database</h3>
+      <div class="grid2">
+        <div class="card soft"><span class="tag">Office application</span><h4>Triveni Steel ERP</h4>Used on office computers by planners, supervisors, quality engineers, store staff, managers and administrators for planning, monitoring, quality, inventory and set-up.</div>
+        <div class="card soft"><span class="tag">Operator application</span><h4>Triveni Operator</h4>Used on a tablet/PC at each machine by operators to run jobs, record produced quantity and coil info, log downtime and complete checklists.</div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Major modules at a glance</h3>
+      <div class="grid4">
+        <div class="group"><div class="gh">Operations</div><div class="gb"><div><b>Dashboard</b> – live floor status</div><div><b>Production Plans</b> – import orders</div><div><b>Machine Planning</b> – plan by date/machine/shift</div></div></div>
+        <div class="group"><div class="gh">Shop floor</div><div class="gb"><div><b>Operator App</b> – jobs, Coil Info, produced qty</div><div><b>Downtime</b> – reasons &amp; timer</div><div><b>Checklist</b> &amp; <b>Operator Log</b></div></div></div>
+        <div class="group"><div class="gh">Quality &amp; Inventory</div><div class="gb"><div><b>Quality</b> – FPI, LPI, observations, CAPA</div><div><b>Inventory</b> – stock, ledger, transactions, holds</div></div></div>
+        <div class="group"><div class="gh">Administration</div><div class="gb"><div><b>Masters</b> – customers, items, machines, plans</div><div><b>Configuration</b> – shifts, reasons, warehouses</div><div><b>Users</b> – accounts, roles &amp; permissions</div></div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Intended users and their responsibilities</h3>
+      <table>
+        <tr><th style="width:24%">User</th><th>Responsibilities</th><th style="width:21%">Standard role</th></tr>
+        <tr><td class="mod">Production Planner</td><td>Imports production orders, resolves validation errors, schedules lines, monitors planning and the dashboard</td><td>Production Planner</td></tr>
+        <tr><td class="mod">Machine Operator</td><td>Runs jobs in the Operator app: Coil Info, Start/Stop, produced quantity, downtime, checklists</td><td>Machine Operator</td></tr>
+        <tr><td class="mod">Quality Engineer</td><td>FPI/LPI inspections, decisions, release to inventory, observations, CAPA, stock movements</td><td>Quality Engineer</td></tr>
+        <tr><td class="mod">Supervisor / Viewer</td><td>Monitors dashboard, orders, planning, quality and stock (view only)</td><td>Supervisor, Viewer</td></tr>
+        <tr><td class="mod">Administrator</td><td>Users, roles, master data and configuration; full access (System settings: Super Administrator)</td><td>Administrator</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Quick User Guide · v1.0.0</span><span>Page 1 of 5</span></div>
+</section>
+
+<!-- ======================= PAGE 2 ======================= -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Quick User Guide</span></div><div class="sec">Modules and Their Responsibilities</div></div>
+  <div class="content">
+    <h2><span class="num">2</span>Modules and their responsibilities</h2>
+    <p class="lead">Each module owns one part of the process. Data flows forward: <b>Masters</b> make imports possible, imported orders drive the <b>shop floor</b>, production feeds <b>Quality</b>, and only approved material reaches <b>Inventory</b>. The <b>Dashboard</b> watches everything live.</p>
+
+    <div class="flow" style="margin:1mm 0 1mm">
+      <div class="step"><span class="t">Masters &amp; Configuration</span><span class="who">Set-up</span>Machines, customers, items, shifts, plans</div>
+      <div class="arrow">›</div>
+      <div class="step"><span class="t">Production Plans</span><span class="who">Planner</span>Import &amp; schedule orders</div>
+      <div class="arrow">›</div>
+      <div class="step"><span class="t">Machine Planning / Operator App</span><span class="who">Planner · Operator</span>Run and record production</div>
+      <div class="arrow">›</div>
+      <div class="step q"><span class="t">Quality</span><span class="who">Quality Engineer</span>Inspect, decide, release</div>
+      <div class="arrow">›</div>
+      <div class="step s"><span class="t">Inventory</span><span class="who">Store / Quality</span>Stock in kg &amp; movements</div>
+    </div>
+
+    <table>
+      <tr><th style="width:17%">Module</th><th style="width:25%">Primary purpose</th><th>Main activities</th><th style="width:22%">Connected to</th></tr>
+      <tr><td class="mod">Dashboard</td><td>Live picture of the shop floor</td><td>Running / Idle / Down machine counts, OEE, produced vs target (kg), runtime &amp; downtime per machine; drill-down to Machine Details (trends, shift performance, MTBF/MTTR)</td><td>Machines, Shifts, Operator App, Quality (OEE quality factor)</td></tr>
+      <tr><td class="mod">Production Plans</td><td>Bring the production plan into the system</td><td>Import from Excel or API, validate every row, select rows, choose Schedule Date &amp; Shift, create the Production Order; view lines; delete an order (only if nothing produced)</td><td>Needs Masters &amp; Shifts; feeds Machine Planning, Operator App, Dashboard targets</td></tr>
+      <tr><td class="mod">Machine Planning</td><td>See what runs where and when</td><td>Load plan by Date / Machine / Shift; track status, produced sheets/slits and produced weight; unfinished lines are <b>carried forward</b></td><td>Production Plans, Operator App</td></tr>
+      <tr><td class="mod">Operator App</td><td>Record production at the machine</td><td>Coil Info (manual, QR scan or lookup), Start / Stop / Resume / Reset, produced sheets/slits, downtime with reason, checklists, Operator Log</td><td>Machine Planning, Dashboard, Quality queue</td></tr>
+      <tr><td class="mod">Quality</td><td>Control quality before stock</td><td>Inspection queue, FPI &amp; LPI reports (parameters, defects, attachments), decisions, rework/reopen, release to inventory, observations, CAPA tracker, PDF/Excel reports</td><td>Operator App (start/complete), Inspection Plans, Defect Catalog, Inventory</td></tr>
+      <tr><td class="mod">Inventory</td><td>Finished-goods stock in kg</td><td>Stock by item, size, batch and location; Dispatch, Transfer, Adjustment, Hold / Release; Transactions; item Ledger with running balance and Excel export</td><td>Quality release, Warehouses, Items</td></tr>
+      <tr><td class="mod">Masters</td><td>Reference data</td><td>Customers, Items (Thick/Width/Length), Machines (type, rate, capacity), Customer-Item Mapping, Inspection Plans, Report Templates</td><td>Import validation, Quality, OEE, weight formula</td></tr>
+      <tr><td class="mod">Configuration</td><td>Shared set-up</td><td>Shifts (Day/Night matching), Downtime Reasons, Checklist Templates, Defect Catalog, Warehouses &amp; Locations, System data source (Super Admin)</td><td>All operational modules</td></tr>
+      <tr><td class="mod">Users &amp; Roles</td><td>Access control</td><td>Create users, assign one role each, manage role permissions, reset passwords, activate/deactivate</td><td>Every module (menus and actions follow permissions)</td></tr>
+    </table>
+
+    <div class="grid3">
+      <div class="card soft"><h4>Menus follow permissions</h4>Users see only the modules and actions their role allows. A missing menu item means the role lacks that permission.</div>
+      <div class="card soft"><h4>Masters come first</h4>A plan row is rejected if its machine, customer or item is not registered. Set up Masters before the first import.</div>
+      <div class="card soft"><h4>Not in this version</h4>BOM, MRP, separate job cards, raw-material (coil) stock and manual re-assignment of lines – the Operator App job list serves as the job list.</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Quick User Guide · v1.0.0</span><span>Page 2 of 5</span></div>
+</section>
+
+<!-- ======================= PAGE 3 ======================= -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Quick User Guide</span></div><div class="sec">Main Business Workflows</div></div>
+  <div class="content">
+    <h2><span class="num">3</span>Main business workflow – Order to Finished Goods</h2>
+    <p class="lead">The application's real end-to-end process. There is no separate job-card step: imported lines go straight to each machine's job list in the Operator App.</p>
+
+    <div class="flow">
+      <div class="step"><span class="n">1</span><span class="t">Import plan</span><span class="who">Planner · Production Plans</span>Excel or API → Validation Summary (Total / Valid / Invalid)</div>
+      <div class="arrow">›</div>
+      <div class="step"><span class="n">2</span><span class="t">Schedule</span><span class="who">Planner</span>Select rows → Schedule Date &amp; Shift → Order No created</div>
+      <div class="arrow">›</div>
+      <div class="step"><span class="n">3</span><span class="t">Coil Info &amp; Start</span><span class="who">Operator · Operator App</span>Coil Info is required before Start</div>
+      <div class="arrow">›</div>
+      <div class="step q"><span class="n">4</span><span class="t">FPI</span><span class="who">Quality Engineer</span>First Piece Inspection once production starts</div>
+    </div>
+    <div class="flow">
+      <div class="step"><span class="n">5</span><span class="t">Produce</span><span class="who">Operator</span>Record sheets/slits; Stop / Resume; log downtime</div>
+      <div class="arrow">›</div>
+      <div class="step"><span class="n">6</span><span class="t">Completed</span><span class="who">Automatic</span>When produced weight reaches planned Qty (kg)</div>
+      <div class="arrow">›</div>
+      <div class="step q"><span class="n">7</span><span class="t">LPI &amp; decision</span><span class="who">Quality Engineer</span>Measure, defects, decision, optional CAPA</div>
+      <div class="arrow">›</div>
+      <div class="step q"><span class="n">8</span><span class="t">Release</span><span class="who">Quality Engineer</span>Accepted qty → kg into Finished Goods</div>
+      <div class="arrow">›</div>
+      <div class="step s"><span class="n">9</span><span class="t">Store</span><span class="who">Store / Inventory</span>Dispatch, Transfer, Adjust, Hold</div>
+    </div>
+
+    <div class="grid2">
+      <div class="decision">
+        <h3>Decision point 1 – Plan validation (step 1)</h3>
+        <ul class="tight">
+          <li><b>Unknown machine code</b> → the whole import stops; add the machine or fix the plan.</li>
+          <li><b>Item / customer not registered</b>, missing required column or invalid quantity/size → row is <b>Invalid</b>; only <b>Valid</b> rows can be imported. Download Error Report to fix the source.</li>
+          <li>Excel <i>DAY / NIGHT SHIFT</i> sections match shifts by their Day/Night description; API imports need a Shift.</li>
+        </ul>
+      </div>
+      <div class="decision">
+        <h3>Decision point 2 – Quality decision (steps 4 &amp; 7)</h3>
+        <div><span class="pill pg">Approved</span><span class="pill pg">Approved with Deviation</span><span class="pill pa">Partially Accepted</span> → LPI can be <b>released to inventory</b></div>
+        <div><span class="pill pa">Rework Required</span> → rework, then <b>Reopen &amp; Inspect</b> (new attempt)</div>
+        <div><span class="pill pr">Rejected</span> → Rejection Reason required; add Defects / CAPA</div>
+        <div><span class="pill pa">Hold</span> → decision postponed, report stays editable</div>
+        <div class="note" style="margin-top:1mm">Accepted + Rework + Rejected ≤ produced (FPI: ≤ the plan's sample size). FPI never releases stock.</div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:.5mm">Supporting workflows</h3>
+    <div class="grid2">
+      <div class="card accent"><h4>Machine downtime</h4>Operator: Home → Downtime → Reason → <b>Start Downtime</b> → machine shows <b>Down</b> on the Dashboard → <b>End Downtime</b> when fixed. Reviewed in Machine Details and the Operator Log. One active downtime per machine.</div>
+      <div class="card accent"><h4>Rejection with CAPA</h4>Reject → Rejection Reason, Defects → <b>+ Add CAPA</b> (Corrective Action, Owner, Due Date) → appears in <b>CAPA Tracker</b> (Overdue after due date) → <b>Close CAPA</b> when done.</div>
+      <div class="card accent"><h4>Quality observation</h4>Raise Observation (machine, item, severity, details) → <b>Start Work</b> → <b>Mark Resolved</b> → <b>Close</b>, recording the corrective action on the way.</div>
+      <div class="card accent"><h4>Machine checklist</h4>Admin creates a template (Daily/Weekly/Monthly) and assigns machines → operator answers and <b>Submits</b> → locked as <b>OK</b> or <b>Needs Attention</b>; once per machine per period.</div>
+      <div class="card accent"><h4>Stock hold</h4>Inventory → <b>Hold</b> with a reason (quantity moves to On Hold) → after investigation, Holds tab → <b>Release</b> with remarks.</div>
+      <div class="card accent"><h4>One-time set-up (before go-live)</h4>Shifts → Machines → Customers → Items → Customer-Item Mapping → Defects, Inspection Plans, Report Templates → Downtime Reasons, Checklists → Warehouses → Users &amp; Roles → operator devices (Settings).</div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Quick User Guide · v1.0.0</span><span>Page 3 of 5</span></div>
+</section>
+
+<!-- ======================= PAGE 4 ======================= -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Quick User Guide</span></div><div class="sec">Important Operations and Monitoring</div></div>
+  <div class="content">
+    <h2><span class="num">4</span>Important operations and monitoring</h2>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Shop-floor operations (Operator App)</h3>
+        <table class="mini">
+          <tr><th>Action</th><th>Rule / effect</th></tr>
+          <tr><td><b>Coil Info</b></td><td>Required before Start. Type, scan QR or <i>Get Coil Info</i>.</td></tr>
+          <tr><td><b>Start</b></td><td>Job becomes <b>Running</b>; lot enters the queue for FPI. Only one job may run per machine.</td></tr>
+          <tr><td><b>Produced Sheets / Slits</b></td><td>Enter total and save (✓); machine readings can also update it.</td></tr>
+          <tr><td><b>Stop / Resume</b></td><td>Pause without completing / continue the timer.</td></tr>
+          <tr><td><b>Reset</b></td><td>Discards the run (qty back to 0). Not possible once Completed.</td></tr>
+          <tr><td><b>Completed</b></td><td>Automatic at planned weight; the job is then locked.</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Machine status &amp; monitoring</h3>
+        <div style="margin-bottom:1.4mm"><span class="pill pg">Running</span> job timer running, no downtime &nbsp; <span class="pill pn">Idle</span> available, nothing running &nbsp; <span class="pill pr">Down</span> active downtime &nbsp; <span class="pill pa">Maintenance</span> <span class="pill pr">Breakdown</span> <span class="pill pn">Offline</span> set in Machine master</div>
+        <div class="kv">
+          <b>Dashboard</b><span>Running / Idle / Down counts, OEE, per-machine cards; refreshes every 10 s.</span>
+          <b>Machine Details</b><span>Live production, runtime split (Running / Idle / Downtime / Setup), trends (Today / Weekly / Monthly), shift performance.</span>
+          <b>Reliability</b><span>Utilization, <b>MTBF</b> (time between failures, last 14 days), <b>MTTR</b> (time to repair). Setup is not a failure.</span>
+          <b>Operator Log</b><span>Produced vs target and downtime events per machine, date and shift.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card accent">
+        <h3>Key metrics</h3>
+        <span class="formula">OEE = Availability × Performance × Quality</span>
+        <div class="kv">
+          <b>Availability</b><span>Running time ÷ planned production time of the shift</span>
+          <b>Performance</b><span>Actual rate ÷ machine's ideal Production Rate (max 100%)</span>
+          <b>Quality</b><span>Accepted ÷ (accepted + rejected) from inspections</span>
+          <b>Target</b><span>Planned kg scheduled on the machine for the current shift</span>
+        </div>
+      </div>
+      <div class="card accent">
+        <h3>Produced weight (calculated, never typed)</h3>
+        <div class="kv">
+          <b>Sheets</b><span class="formula" style="margin:0">T × W × L × 0.00000785 × sheets = kg</span>
+          <b>Slitting</b><span class="formula" style="margin:0">(Coil Wt ÷ Input Width) × Output Width × slits</span>
+        </div>
+        <p class="note" style="margin-top:1.2mm">Shows “—” when dimensions (or Coil Info on slitting lines) are missing. A line completes automatically when produced weight ≥ planned Qty (kg).</p>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Quality verification &amp; approvals</h3>
+        <ul class="tight">
+          <li><b>FPI</b> appears when production starts; <b>LPI</b> when the line is completed.</li>
+          <li>Parameters come from the matching <b>Inspection Plan</b>: Customer + Item → Item only → General.</li>
+          <li>Reports are editable only while <i>Under Inspection</i> or <i>Hold</i>.</li>
+          <li><b>Release to Inventory</b>: only an approved / approved-with-deviation / partially accepted <b>LPI</b>, only once; accepted qty is posted in kg as a <i>Quality Acceptance</i>.</li>
+          <li>Approvals: quality decisions, release, CAPA closure and hold release (Quality Engineer / Administrator).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Inventory transactions (all in kg)</h3>
+        <ul class="tight">
+          <li><b>Quality Acceptance</b> – receipt from released LPI.</li>
+          <li><b>Dispatch</b> – out, with Reference No (invoice / DO).</li>
+          <li><b>Transfer</b> – Out + In between locations (must differ).</li>
+          <li><b>Adjustment</b> – Increase / Decrease, reason required.</li>
+          <li><b>Hold / Hold Release</b> – block and free stock, reason required.</li>
+          <li>Movements cannot exceed available stock for the item, size, batch and location.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <h3>Reports and data tracking</h3>
+      <table class="mini">
+        <tr><th style="width:30%">Output</th><th style="width:30%">Where</th><th>Format / use</th></tr>
+        <tr><td>Quality Inspection Report</td><td>Quality → open report → PDF / Excel</td><td>PDF (layout from Report Templates) and Excel data</td></tr>
+        <tr><td>Inventory Ledger</td><td>Inventory → Ledger → Export to Excel</td><td>In / Out / Balance (kg) per item, with sheets/slits</td></tr>
+        <tr><td>Import Error Report · Plan template</td><td>Production Plans → Upload</td><td>Excel list of invalid rows · blank workbook layout</td></tr>
+        <tr><td>Machine analytics · Shift activity</td><td>Dashboard → machine · Operator App → Operator Log</td><td>On-screen trends, shift performance, downtime events</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Quick User Guide · v1.0.0</span><span>Page 4 of 5</span></div>
+</section>
+
+<!-- ======================= PAGE 5 ======================= -->
+<section class="page">
+  <div class="hdr"><div class="brand">TRIVENI STEEL ERP <span>· Quick User Guide</span></div><div class="sec">Getting Started and Quick Reference</div></div>
+  <div class="content">
+    <h2><span class="num">5</span>Getting started and quick reference</h2>
+
+    <div class="grid2">
+      <div class="card accent">
+        <h3>Getting started</h3>
+        <ol class="tight" style="padding-left:4.6mm">
+          <li>Get an account from an administrator (accounts are not self-registered).</li>
+          <li>Open the office app (<b>/Triveni</b>) or, at a machine, the operator app (<b>/Operator</b>) on the company server address given by IT.</li>
+          <li>Sign in with email and password. Use <b>Forgot Password?</b> if needed – the reset link is valid for 30 minutes.</li>
+          <li>You land on the first module your role allows (normally the Dashboard). The sidebar shows only permitted modules.</li>
+          <li>Use the avatar menu (top-right) for light/dark theme and <b>Logout</b>. Always log out on shared computers.</li>
+        </ol>
+      </div>
+      <div class="card accent">
+        <h3>Recommended learning order</h3>
+        <table class="mini">
+          <tr><th>Role</th><th>Learn in this order</th></tr>
+          <tr><td><b>Everyone</b></td><td>Overview → Getting Started → End-to-End Workflows</td></tr>
+          <tr><td><b>Planner</b></td><td>Production Plans → Machine Planning → Dashboard</td></tr>
+          <tr><td><b>Operator</b></td><td>Operator App (jobs, Coil Info, downtime, checklist)</td></tr>
+          <tr><td><b>Quality</b></td><td>Quality → Inventory (release &amp; movements)</td></tr>
+          <tr><td><b>Store</b></td><td>Inventory → Ledger &amp; Transactions</td></tr>
+          <tr><td><b>Admin</b></td><td>Masters → Configuration → Users &amp; Roles</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Verify before you complete an operation</h3>
+        <ul class="check">
+          <li><b>Import:</b> machines, customers and items exist in Masters; Schedule Date (and Shift for API) chosen; correct rows ticked.</li>
+          <li><b>Start a job:</b> Coil Info entered; no other job running on the machine.</li>
+          <li><b>Produced qty:</b> total count saved with ✓; weight calculated (not “—”).</li>
+          <li><b>Quality decision:</b> parameters saved; quantities add up to ≤ produced (FPI: sample size); rejection reason when rejecting.</li>
+          <li><b>Release:</b> it is the <b>LPI</b>, decision allows release, accepted kg looks right in the preview.</li>
+          <li><b>Stock movement:</b> right item, size, batch and location; quantity ≤ available.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Important reminders</h3>
+        <ul class="tight">
+          <li>Stock, targets and produced weight are in <b>kg</b>; sheets/slits are kept for reference.</li>
+          <li>“Completed” on the Production Orders list means every line is <b>scheduled</b>, not that production finished.</li>
+          <li>Machine Planning needs <b>Load</b> after changing Date / Machine / Shift.</li>
+          <li>Dashboard status follows the job timer – a working machine shows <b>Idle</b> until Start is pressed.</li>
+          <li>An order with produced quantity cannot be deleted; a completed job cannot be changed.</li>
+          <li>For division TRD the operator app shows the customer as “Triveni”.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <h3>Key terminology</h3>
+      <table class="mini">
+        <tr><th style="width:21%">Term</th><th>Meaning</th><th style="width:21%">Term</th><th>Meaning</th></tr>
+        <tr><td><b>Production Order</b></td><td>One imported plan; Order No <i>ORD-YYWW-NNNN</i></td><td><b>FPI / LPI</b></td><td>First / Last Piece Inspection</td></tr>
+        <tr><td><b>Line item</b></td><td>One plan row: item, customer, machine, Qty (kg)</td><td><b>QIR</b></td><td>Quality Inspection Report number</td></tr>
+        <tr><td><b>Lot No / Batch</b></td><td>Line's lot; becomes the stock batch</td><td><b>CAPA</b></td><td>Corrective and Preventive Action</td></tr>
+        <tr><td><b>Thick / Width / Length</b></td><td>Size in mm; Length “C” = coil / slit</td><td><b>OEE</b></td><td>Availability × Performance × Quality</td></tr>
+        <tr><td><b>Sheets / Slits</b></td><td>Pieces produced (cut-to-length / slitting)</td><td><b>MTBF / MTTR</b></td><td>Mean time between failures / to repair</td></tr>
+        <tr><td><b>Div</b></td><td>Division of the line (e.g. TRD, SSD)</td><td><b>Carried forward</b></td><td>Unfinished line still shown on later dates</td></tr>
+      </table>
+    </div>
+
+    <div class="card soft" style="display:flex;gap:5mm;align-items:center">
+      <div style="flex:1"><h3 style="margin-bottom:.6mm">Need step-by-step detail?</h3>The complete <b>Triveni Steel ERP User Manual</b> explains every screen, field, button, validation, status and error message with annotated screenshots, plus a Troubleshooting &amp; FAQ section.</div>
+      <div style="flex:0 0 72mm" class="kv"><b>PDF</b><span>docs/Triveni-User-Manual.pdf</span><b>Online</b><span>docs/README.md (index)</span><b>Help</b><span>docs/troubleshooting/faq.md</span></div>
+    </div>
+  </div>
+  <div class="ftr"><span>Triveni Steel ERP · Quick User Guide · v1.0.0</span><span>Page 5 of 5</span></div>
+</section>
+
+</body></html>

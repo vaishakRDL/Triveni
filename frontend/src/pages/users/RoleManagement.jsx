@@ -36,7 +36,13 @@ import {
 
 /** Title-cases a module key ("production_plan" -> "Production Plan") for the permission grid's
  * section headings - the catalog only carries the raw snake_case module name. */
+// Display names for modules whose screen name differs from their key (the key stays as-is).
+const MODULE_LABELS = { inventory: 'FG Stock' };
+// Fallback captions for permissions the catalog has no description for.
+const PERMISSION_HINTS = { 'inventory.view': 'View FG stock, ledger and transactions', 'inventory.manage': 'Manage FG stock movements' };
+
 function moduleLabel(module) {
+  if (MODULE_LABELS[module]) return MODULE_LABELS[module];
   return module
     .split('_')
     .map((w) => w[0].toUpperCase() + w.slice(1))
@@ -140,9 +146,9 @@ function ModuleGroup({ module, permissions, selected, onToggle, onToggleAll }) {
             label={
               <Box>
                 <Typography variant="body2">{p.permission_code}</Typography>
-                {p.description && (
+                {(p.description || PERMISSION_HINTS[p.permission_code]) && (
                   <Typography variant="caption" color="text.secondary">
-                    {p.description}
+                    {p.description || PERMISSION_HINTS[p.permission_code]}
                   </Typography>
                 )}
               </Box>

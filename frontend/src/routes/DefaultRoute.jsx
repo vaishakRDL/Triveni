@@ -19,6 +19,8 @@ export default function DefaultRoute() {
   if (hasPermission(PERMISSIONS.QUALITY_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.DOWNTIME_VIEW, PERMISSIONS.CHECKLIST_VIEW)) {
     return <Navigate to="/configuration" replace />;
   }
+  if (hasPermission(PERMISSIONS.REPORT_VIEW)) return <Navigate to="/reports" replace />;
+  if (hasPermission(PERMISSIONS.COIL_VIEW)) return <Navigate to="/coil-consumption" replace />;
   if (hasPermission(PERMISSIONS.USER_MANAGE)) return <Navigate to="/users" replace />;
   return <Navigate to="/login" replace />;
 }

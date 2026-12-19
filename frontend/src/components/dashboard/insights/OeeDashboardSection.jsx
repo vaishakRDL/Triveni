@@ -77,8 +77,8 @@ export default function OeeDashboardSection({ data }) {
         </Stack>
       </Stack>
       <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-        <Chip size="small" color="success" variant="outlined" label={`Good: ${goodCount.toLocaleString()}`} sx={{ fontWeight: 700 }} />
-        <Chip size="small" color="error" variant="outlined" label={`Reject: ${rejectCount.toLocaleString()}`} sx={{ fontWeight: 700 }} />
+        <Chip size="small" color="success" variant="outlined" label={`Good: ${goodCount.toLocaleString()} Nos`} sx={{ fontWeight: 700 }} />
+        <Chip size="small" color="error" variant="outlined" label={`Reject: ${rejectCount.toLocaleString()} Nos`} sx={{ fontWeight: 700 }} />
       </Stack>
     </InsightSectionCard>
   );

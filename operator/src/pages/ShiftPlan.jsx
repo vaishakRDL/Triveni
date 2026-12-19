@@ -75,7 +75,18 @@ function elapsedSeconds(row) {
 function progressPct(row) {
   const planned = Number(row.quantity) || 0;
   if (planned <= 0 || row.produced_weight == null) return 0;
-  return Math.min(100, Math.round((Number(row.produced_weight) / planned) * 100));
+  // Floor, not round: 99.8% must not read "100%" while the job is still short of its Qty.
+  return Math.min(100, Math.floor((Number(row.produced_weight) / planned) * 100));
+}
+
+/** Hover text for the progress bar: produced vs. planned kg and what is still left. */
+function progressTitle(row) {
+  const planned = Number(row.quantity) || 0;
+  if (planned <= 0 || row.produced_weight == null) return 'Produced weight not available yet';
+  const produced = Number(row.produced_weight);
+  const fmt = (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const left = planned - produced;
+  return `${fmt(produced)} of ${fmt(planned)} kg` + (left > 0 ? ` · ${fmt(left)} kg to go` : ' · target reached');
 }
 
 function formatDuration(totalSeconds) {
@@ -205,17 +216,19 @@ function ProductionTimerCell({ row, disabledStart }) {
           </span>
         </Tooltip>
       </Stack>
-      <Stack direction="row" spacing={0.75} alignItems="center">
-        <LinearProgress
-          variant="determinate"
-          color={row.production_status === 'COMPLETED' ? 'success' : 'primary'}
-          value={progressPct(row)}
-          sx={{ flex: 1, height: 6, borderRadius: 3 }}
-        />
-        <Typography variant="caption" color="text.secondary" sx={{ minWidth: 32, textAlign: 'right' }}>
-          {progressPct(row)}%
-        </Typography>
-      </Stack>
+      <Tooltip title={progressTitle(row)} arrow>
+        <Stack direction="row" spacing={0.75} alignItems="center">
+          <LinearProgress
+            variant="determinate"
+            color={row.production_status === 'COMPLETED' ? 'success' : 'primary'}
+            value={progressPct(row)}
+            sx={{ flex: 1, height: 6, borderRadius: 3 }}
+          />
+          <Typography variant="caption" color="text.secondary" sx={{ minWidth: 32, textAlign: 'right' }}>
+            {progressPct(row)}%
+          </Typography>
+        </Stack>
+      </Tooltip>
       {error && (
         <Typography variant="caption" color="error">
           {error.response?.data?.message || 'Action failed'}
@@ -250,7 +263,18 @@ function parseScannedCoil(text) {
 // screen had. Order No/Priority, Item/Size, and Shift/Operator/Lot No each collapse into one
 // two-line cell (still all the same data, just grouped by how related it is) - the three
 // interactive cells (Production, Produced Qty, Coil Info) are untouched, they need the room.
-const PLAN_COLUMNS = ['Order', 'Customer', 'Div', 'Item / Size', 'Schedule / Operator / Lot', 'Qty', 'Production', 'Produced Sheets / Slits', 'Produced Weight (kg)', 'Coil Info'];
+const PLAN_COLUMNS = [
+  'Order',
+  'Customer',
+  'Div',
+  'Item / Size',
+  'Schedule / Operator / Lot',
+  'Qty',
+  'Production',
+  'Produced Sheets / Slits (Nos)',
+  'Produced Weight (KG)',
+  'Coil Info',
+];
 
 function ProducedQtyCell({ row, disabled, disabledReason }) {
   const mutation = useUpdateProducedQty();
@@ -269,9 +293,11 @@ function ProducedQtyCell({ row, disabled, disabledReason }) {
   }, [row.produced_qty, syncedQty]);
 
   const dirty = String(value) !== String(row.produced_qty);
-  // A completed order is done - its Produced Qty is final and shouldn't be edited any further
-  // (matches Reset also being disabled once COMPLETED, for the same reason).
-  const locked = disabled || row.production_status === 'COMPLETED';
+  // Stays editable after completion so a wrong count can be corrected - the backend recalculates
+  // completion on every save (a corrected count below the planned weight re-opens the job as
+  // Stopped) and refuses only once the lot has been released to inventory.
+  const locked = disabled;
+  const isCompleted = row.production_status === 'COMPLETED';
 
   const save = () => {
     const num = Number(value);
@@ -292,25 +318,37 @@ function ProducedQtyCell({ row, disabled, disabledReason }) {
       />
       <Tooltip
         title={
-          row.production_status === 'COMPLETED'
-            ? 'Completed - cannot be changed'
+          mutation.isError
+            ? mutation.error?.response?.data?.message || 'Save failed'
             : locked && disabledReason
               ? disabledReason
               : dirty
-                ? 'Save'
-                : 'Saved'
+                ? isCompleted
+                  ? 'Save correction'
+                  : 'Save'
+                : isCompleted
+                  ? 'Saved - you can still correct it'
+                  : 'Saved'
         }
       >
         <span>
           <IconButton size="small" color={dirty ? 'primary' : 'success'} onClick={save} disabled={locked || !dirty || mutation.isPending}>
-            {mutation.isPending ? <CircularProgress size={16} /> : dirty ? <SaveIcon fontSize="small" /> : <CheckCircleIcon fontSize="small" />}
+            {mutation.isPending ? (
+              <CircularProgress size={16} />
+            ) : dirty ? (
+              <SaveIcon fontSize="small" />
+            ) : (
+              <CheckCircleIcon fontSize="small" />
+            )}
           </IconButton>
         </span>
       </Tooltip>
       {mutation.isError && (
-        <Typography variant="caption" color="error.main">
-          Failed
-        </Typography>
+        <Tooltip title={mutation.error?.response?.data?.message || 'Save failed'}>
+          <Typography variant="caption" color="error.main" sx={{ maxWidth: 120, cursor: 'help' }} noWrap>
+            {mutation.error?.response?.data?.message || 'Failed'}
+          </Typography>
+        </Tooltip>
       )}
     </Stack>
   );
@@ -372,7 +410,7 @@ function CoilInfoDialog({ row, onClose }) {
       <DialogTitle>Coil Info</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {row.order_no} · {row.item_code} · Qty {row.quantity}
+          {row.source_order_no || row.order_no} · {row.item_code} · Qty {row.quantity}
         </Typography>
         <Stack spacing={2}>
           <TextField
@@ -551,7 +589,13 @@ export default function ShiftPlan() {
               InputLabelProps={{ shrink: true }}
               value={draft.date}
               onChange={(e) => setDraftField({ date: e.target.value })}
-              InputProps={{ startAdornment: <InputAdornment position="start"><CalendarMonthIcon fontSize="small" color="action" /></InputAdornment> }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <CalendarMonthIcon fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+              }}
               sx={{ minWidth: 190 }}
             />
             {machineId ? (
@@ -564,7 +608,11 @@ export default function ShiftPlan() {
                 title={machine?.machine_name || undefined}
                 InputProps={{
                   readOnly: true,
-                  startAdornment: <InputAdornment position="start"><PrecisionManufacturingIcon fontSize="small" color="action" /></InputAdornment>,
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <PrecisionManufacturingIcon fontSize="small" color="action" />
+                    </InputAdornment>
+                  ),
                 }}
                 sx={{ width: { xs: '100%', sm: 210 }, flexShrink: 0, '& .MuiInputBase-input': { cursor: 'default' } }}
               />
@@ -575,7 +623,13 @@ export default function ShiftPlan() {
                 size="small"
                 value={draft.machineId}
                 onChange={(e) => setDraftField({ machineId: e.target.value })}
-                InputProps={{ startAdornment: <InputAdornment position="start"><PrecisionManufacturingIcon fontSize="small" color="action" /></InputAdornment> }}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <PrecisionManufacturingIcon fontSize="small" color="action" />
+                    </InputAdornment>
+                  ),
+                }}
                 sx={{ width: { xs: '100%', sm: 210 }, flexShrink: 0 }}
                 SelectProps={{ MenuProps: { PaperProps: { sx: { width: 210, maxHeight: 360 } } } }}
               >
@@ -593,7 +647,13 @@ export default function ShiftPlan() {
               size="small"
               value={draft.shiftId}
               onChange={(e) => setDraftField({ shiftId: e.target.value })}
-              InputProps={{ startAdornment: <InputAdornment position="start"><AccessTimeIcon fontSize="small" color="action" /></InputAdornment> }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <AccessTimeIcon fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+              }}
               sx={{ minWidth: 200 }}
             >
               <MenuItem value="">All Shifts</MenuItem>
@@ -617,10 +677,11 @@ export default function ShiftPlan() {
         </Paper>
 
         {!applied ? (
-          <Alert severity="info">Select a Machine, then tap Load to see the plan (Shift is optional - leave it blank for every shift).</Alert>
+          <Alert severity="info">
+            Select a Machine, then tap Load to see the plan (Shift is optional - leave it blank for every shift).
+          </Alert>
         ) : (
           <Paper variant="outlined" sx={{ p: 2.5, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-
             <TableContainer
               sx={{
                 maxWidth: '100%',
@@ -686,20 +747,20 @@ export default function ShiftPlan() {
                         <TableRow
                           key={row.id}
                           sx={{
-                            opacity: someoneElseRunning ? 0.4 : 1,
-                            pointerEvents: someoneElseRunning ? 'none' : 'auto',
+                            // Completed rows stay usable while another job runs, so a wrong Produced
+                            // Qty can still be corrected.
+                            opacity: someoneElseRunning && row.production_status !== 'COMPLETED' ? 0.4 : 1,
+                            pointerEvents: someoneElseRunning && row.production_status !== 'COMPLETED' ? 'none' : 'auto',
                             transition: 'opacity 0.2s, background-color 0.2s',
                             ...(isRunning && { bgcolor: (theme) => alpha(theme.palette.success.main, 0.08) }),
                           }}
                         >
                           <TableCell>
-                            {/* The production order's generated Order No (ORD-YYWW-NNNN), shared by all its lines. */}
+                            {/* The line item's own Order No (from the source system); falls back to the production order's number. */}
                             <Typography variant="body2" fontWeight={700}>
-                              {row.order_no}
+                              {row.source_order_no || row.order_no}
                             </Typography>
-                            {row.priority && (
-                              <Chip size="small" label={row.priority} variant="outlined" sx={{ mt: 0.5, height: 20 }} />
-                            )}
+                            {row.priority && <Chip size="small" label={row.priority} variant="outlined" sx={{ mt: 0.5, height: 20 }} />}
                             {/* Still pending from an earlier date/shift - see findPlanWithCarryForward. */}
                             {!!row.is_carried_forward && (
                               <Chip
@@ -743,9 +804,9 @@ export default function ShiftPlan() {
                           <TableCell>
                             <ProducedQtyCell
                               row={row}
-                              disabled={someoneElseRunning || startWouldBeDisabled}
+                              disabled={(someoneElseRunning && row.production_status !== 'COMPLETED') || startWouldBeDisabled}
                               disabledReason={
-                                someoneElseRunning
+                                someoneElseRunning && row.production_status !== 'COMPLETED'
                                   ? 'Another order is running on this machine'
                                   : startWouldBeDisabled
                                     ? 'Add Coil Info and press Start first'

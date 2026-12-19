@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
 import Divider from '@mui/material/Divider';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Chip from '@mui/material/Chip';
@@ -37,9 +37,12 @@ import HistoryIcon from '@mui/icons-material/History';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
-import DownloadIcon from '@mui/icons-material/Download';
-import DescriptionIcon from '@mui/icons-material/Description';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
+import TableViewOutlinedIcon from '@mui/icons-material/TableViewOutlined';
+import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -47,8 +50,8 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
+import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import { alpha } from '@mui/material/styles';
-import PageHeader from '../../components/common/PageHeader';
 import AttachmentUploader from '../../components/quality/AttachmentUploader';
 import StatusBadge from '../../components/common/StatusBadge';
 import SectionTitle from '../../components/common/SectionTitle';
@@ -104,19 +107,131 @@ const CATEGORY_LABELS = {
   CUSTOM: 'Custom',
 };
 
-// xs/sm/md/lg escalate the column count as the viewport widens (2 -> 3 -> 4 -> 6 columns) so a
-// wide desktop screen packs fields closer together instead of stretching a handful of short
-// label/value pairs across the whole width - that stretching was the main "spread out" look.
-function InfoField({ label, value }) {
+/** Hairline cell borders for a CSS grid of `cols` columns per breakpoint (e.g. { xs: 2, lg: 6 }):
+ * a divider between neighbouring cells and between rows, none on the outer edges. */
+function gridCellBorders(theme, cols) {
+  const line = `1px solid ${theme.palette.divider}`;
+  const sx = {
+    display: 'grid',
+    '& > *': { minWidth: 0, px: 2, py: 1 },
+  };
+  let prev = null;
+  Object.entries(cols).forEach(([bp, n]) => {
+    const rules = { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, '& > *': { borderLeft: line, borderTop: line } };
+    // The smaller breakpoint's edge rules are more specific than '& > *' and still match here, so
+    // restore the lines they removed before removing this breakpoint's own edges.
+    if (prev) {
+      rules[`& > *:nth-of-type(${prev}n+1)`] = { borderLeft: line };
+      rules[`& > *:nth-of-type(-n+${prev})`] = { borderTop: line };
+    }
+    rules[`& > *:nth-of-type(${n}n+1)`] = { borderLeft: 'none' };
+    rules[`& > *:nth-of-type(-n+${n})`] = { borderTop: 'none' };
+    sx[theme.breakpoints.up(bp)] = rules;
+    prev = n;
+  });
+  return sx;
+}
+
+/** Title with a blue accent bar - the Line Item Details / Other Information headings. */
+function AccentTitle({ title, subtitle, size = 'h6' }) {
   return (
-    <Grid item xs={6} sm={4} md={3} lg={2}>
-      <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600 }}>
+    <Stack direction="row" spacing={1.5} alignItems="stretch" sx={{ minWidth: 0 }}>
+      <Box sx={{ width: 5, borderRadius: 4, bgcolor: 'primary.main', flexShrink: 0, minHeight: subtitle ? 36 : 20 }} />
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant={size} fontWeight={700} sx={{ lineHeight: 1.3 }}>
+          {title}
+        </Typography>
+        {subtitle && (
+          <Typography variant="body2" color="text.secondary">
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
+    </Stack>
+  );
+}
+
+/** One label / value cell of the Line Item Details grids - no card, the grid draws the lines. */
+function DetailCell({ label, value, secondary, valueSx }) {
+  return (
+    <Box>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 500, fontSize: 11, mb: 0.25 }}
+        noWrap
+      >
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={700} sx={{ mt: 0.25 }}>
-        {value ?? '—'}
-      </Typography>
-    </Grid>
+      <Typography sx={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.35, wordBreak: 'break-word', ...valueSx }}>{value ?? '—'}</Typography>
+      {secondary && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', wordBreak: 'break-word' }}>
+          {secondary}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+/** `top` for a position:sticky element so it pins right under the fixed app bar - mirrors
+ * theme.mixins.toolbar's per-breakpoint heights (56 / 48 landscape / 64). */
+function stickyBelowAppBar(theme) {
+  const out = {};
+  Object.entries(theme.mixins.toolbar).forEach(([key, val]) => {
+    if (key === 'minHeight') out.top = val;
+    else if (val && typeof val === 'object' && val.minHeight != null) out[key] = { top: val.minHeight };
+  });
+  return out;
+}
+
+const fmtNumber = (v, digits = 2) => (v == null || v === '' ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: digits }));
+
+/** Action banner for the release / released states - icon badge, title + message, action on the right. */
+function ActionBanner({ color, icon, title, children, action }) {
+  return (
+    <Paper
+      variant="outlined"
+      sx={(theme) => ({
+        mb: 3,
+        px: { xs: 2, sm: 2.5 },
+        py: 2,
+        borderRadius: 3,
+        borderColor: alpha(theme.palette[color].main, 0.35),
+        background: `linear-gradient(100deg, ${alpha(theme.palette[color].main, theme.palette.mode === 'dark' ? 0.18 : 0.09)} 0%, ${alpha(
+          theme.palette[color].main,
+          0.02
+        )} 70%)`,
+      })}
+    >
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Stack direction="row" spacing={1.75} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+          <Box
+            sx={{
+              width: 44,
+              height: 44,
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              bgcolor: `${color}.main`,
+              color: `${color}.contrastText`,
+            }}
+          >
+            {icon}
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2" fontWeight={800}>
+              {title}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {children}
+            </Typography>
+          </Box>
+        </Stack>
+        {action && <Box sx={{ flexShrink: 0 }}>{action}</Box>}
+      </Stack>
+    </Paper>
   );
 }
 
@@ -124,49 +239,113 @@ function InfoField({ label, value }) {
  * Finished Goods stock if this decision is released, before the inspector commits to it. Only
  * the accepted quantity ever moves to FG stock; rework/rejected are shown for context but never
  * counted as a receipt. */
-function InventoryImpactPreview({ produced, accepted, rework, rejected, lotNo }) {
+function InventoryImpactPreview({ produced, accepted, rework, rejected, lotNo, kgPerPiece }) {
   const acceptedNum = Number(accepted) || 0;
   const reworkNum = Number(rework) || 0;
   const rejectedNum = Number(rejected) || 0;
   const producedNum = Number(produced) || 0;
   const overCommitted = acceptedNum + reworkNum + rejectedNum > producedNum;
 
+  const receiptKg = kgPerPiece ? `${fmtNumber(acceptedNum * kgPerPiece)} kg` : '— kg';
+
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2, bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'action.hover' : 'grey.50') }}
+      sx={(theme) => ({
+        borderRadius: 3,
+        overflow: 'hidden',
+        bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : alpha(theme.palette.primary.main, 0.025),
+      })}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
-        <Inventory2Icon fontSize="small" color="action" />
-        <Typography variant="subtitle2" fontWeight={700}>
-          Inventory Impact Preview
-        </Typography>
+      <Box
+        sx={(theme) => ({
+          px: 1.5,
+          py: 1,
+          borderBottom: `1px solid ${theme.palette.divider}`,
+          background:
+            theme.palette.mode === 'dark'
+              ? alpha(theme.palette.common.white, 0.02)
+              : `linear-gradient(180deg, ${theme.palette.background.paper} 0%, ${alpha(theme.palette.primary.main, 0.03)} 100%)`,
+        })}
+      >
+        <AccentTitle title="Inventory Impact Preview" size="subtitle1" />
+      </Box>
+
+      <Stack spacing={1.25} sx={{ p: 1.25 }}>
+        <Paper variant="outlined" sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 2, sm: 4 }) })}>
+          <DetailCell label="Produced Sheets / Slits (Nos)" value={fmtNumber(producedNum, 0)} />
+          <DetailCell label="Accepted Quantity" value={fmtNumber(acceptedNum, 0)} valueSx={{ color: 'success.main' }} />
+          <DetailCell label="Rework Quantity" value={fmtNumber(reworkNum, 0)} valueSx={reworkNum ? { color: 'warning.main' } : undefined} />
+          <DetailCell label="Rejected Quantity" value={fmtNumber(rejectedNum, 0)} valueSx={rejectedNum ? { color: 'error.main' } : undefined} />
+        </Paper>
+
+        {/* FG Store Receipt - the same soft green panel as the Line Item Details' produced figures.
+            Stock is counted in KG: the accepted Sheets / Slits at this lot's weight per piece. */}
+        <Box
+          sx={(theme) => ({
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            alignItems: 'center',
+            borderRadius: 3,
+            border: `1px solid ${alpha(theme.palette.success.main, 0.28)}`,
+            background:
+              theme.palette.mode === 'dark'
+                ? alpha(theme.palette.success.main, 0.12)
+                : `linear-gradient(135deg, ${alpha(theme.palette.success.light, 0.16)} 0%, ${alpha(theme.palette.success.main, 0.09)} 100%)`,
+            boxShadow: `0 4px 14px ${alpha(theme.palette.success.main, 0.12)}, inset 0 1px 0 ${alpha(theme.palette.common.white, 0.6)}`,
+            py: 1,
+          })}
+        >
+          {[
+            { label: 'FG Store Receipt (kg)', value: `+${receiptKg}` },
+            { label: 'Sheets / Slits', value: fmtNumber(acceptedNum, 0) },
+          ].map((f, i) => (
+            <Box
+              key={f.label}
+              sx={(theme) => ({
+                minWidth: 0,
+                px: 2,
+                ...(i > 0 && { borderLeft: `1px solid ${alpha(theme.palette.success.dark, 0.22)}` }),
+              })}
+            >
+              <Typography
+                noWrap
+                sx={(theme) => ({
+                  textTransform: 'uppercase',
+                  fontSize: 11,
+                  fontWeight: 500,
+                  letterSpacing: 0.3,
+                  color: theme.palette.mode === 'dark' ? 'text.secondary' : alpha(theme.palette.grey[800], 0.85),
+                })}
+              >
+                {f.label}
+              </Typography>
+              <Typography
+                noWrap
+                sx={(theme) => ({
+                  mt: 0.25,
+                  fontSize: { xs: 19, md: 22 },
+                  fontWeight: 800,
+                  lineHeight: 1.2,
+                  color: theme.palette.mode === 'dark' ? theme.palette.success.light : theme.palette.success.dark,
+                })}
+              >
+                {f.value}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+
+        <Paper variant="outlined" sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 1, sm: 3 }) })}>
+          <DetailCell label="Warehouse" value="Finished Goods Warehouse" />
+          <DetailCell label="Location" value="Default Location" />
+          <DetailCell label="Batch" value={lotNo || '—'} />
+        </Paper>
+
+        {overCommitted && (
+          <Alert severity="error">Accepted + Rework + Rejected cannot exceed the produced sheets / slits ({producedNum}).</Alert>
+        )}
       </Stack>
-      <Grid container spacing={1.5} sx={{ mb: 1.5 }}>
-        <InfoField label="Produced Sheets / Slits" value={producedNum} />
-        <InfoField label="Accepted Quantity" value={acceptedNum} />
-        <InfoField label="Rework Quantity" value={reworkNum} />
-        <InfoField label="Rejected Quantity" value={rejectedNum} />
-      </Grid>
-      <Divider sx={{ mb: 1.5 }} />
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-        <Typography variant="body2" fontWeight={700}>
-          FG Store Receipt
-        </Typography>
-        <Typography variant="h6" fontWeight={800} color="success.main">
-          +{acceptedNum}
-        </Typography>
-      </Stack>
-      <Grid container spacing={1.5}>
-        <InfoField label="Warehouse" value="Finished Goods Warehouse" />
-        <InfoField label="Location" value="Default Location" />
-        <InfoField label="Batch" value={lotNo || '—'} />
-      </Grid>
-      {overCommitted && (
-        <Alert severity="error" sx={{ mt: 1.5 }}>
-          Accepted + Rework + Rejected cannot exceed the produced sheets / slits ({producedNum}).
-        </Alert>
-      )}
     </Paper>
   );
 }
@@ -451,91 +630,312 @@ export default function InspectionReport() {
     // whatever content happens to precede it. The bar still uses position:sticky (not margin
     // tricks on itself), so it also works correctly once the page is tall enough to scroll.
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
-      <PageHeader
-        title={inspection.inspection_no}
-        subtitle={`${inspection.item_code}${inspection.item_name ? ' - ' + inspection.item_name : ''} · ${inspection.customer_name}`}
-        actions={
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <Chip
-              size="small"
-              label={STAGE_LABELS[inspection.stage] || inspection.stage}
-              color={inspection.stage === 'FPI' ? 'warning' : 'primary'}
-              variant="outlined"
-            />
-            <StatusBadge status={statusLabel} />
-            <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
-            <Button
-              variant="outlined"
-              startIcon={<DownloadIcon />}
-              onClick={handleDownloadPdf}
-              disabled={downloadingPdf}
+      {/* Report header card - back, identity + stage/status, what was inspected, downloads. Same
+          visual language as the detail sections below (soft gradient, hairline border, shadow). */}
+      <Paper
+        variant="outlined"
+        sx={(theme) => ({
+          // Sticky: stays pinned just under the fixed app bar while the report scrolls (the
+          // document is the scroll container, so `top` = the app bar's height per breakpoint).
+          position: 'sticky',
+          ...stickyBelowAppBar(theme),
+          zIndex: theme.zIndex.appBar - 1,
+          mb: 3,
+          px: { xs: 1.5, sm: 2 },
+          py: 1.5,
+          borderRadius: 3,
+          // Opaque base under the gradient so content scrolling beneath doesn't show through.
+          bgcolor: 'background.paper',
+          backgroundImage:
+            theme.palette.mode === 'dark'
+              ? `linear-gradient(${alpha(theme.palette.primary.main, 0.08)}, ${alpha(theme.palette.primary.main, 0.08)})`
+              : `linear-gradient(115deg, ${alpha(theme.palette.primary.main, 0.07)} 0%, ${theme.palette.background.paper} 55%, ${alpha(
+                  theme.palette.primary.main,
+                  0.03
+                )} 100%)`,
+          boxShadow: `0 4px 18px ${alpha(theme.palette.primary.main, 0.07)}`,
+        })}
+      >
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', md: 'center' }}>
+          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+            <Tooltip title="Back to Quality">
+              <IconButton
+                size="small"
+                onClick={() => navigate('/quality')}
+                sx={(theme) => ({
+                  width: 36,
+                  height: 36,
+                  flexShrink: 0,
+                  bgcolor: 'background.paper',
+                  border: `1px solid ${theme.palette.divider}`,
+                  boxShadow: `0 1px 4px ${alpha(theme.palette.common.black, 0.06)}`,
+                  '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.08), borderColor: alpha(theme.palette.primary.main, 0.4) },
+                })}
+              >
+                <ArrowBackIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <Box
+              sx={(theme) => ({
+                width: 42,
+                height: 42,
+                borderRadius: '12px',
+                display: { xs: 'none', sm: 'grid' },
+                placeItems: 'center',
+                flexShrink: 0,
+                color: 'primary.contrastText',
+                background: `linear-gradient(135deg, ${theme.palette.primary.light} 0%, ${theme.palette.primary.main} 55%, ${theme.palette.primary.dark} 100%)`,
+                boxShadow: `0 6px 14px ${alpha(theme.palette.primary.main, 0.28)}`,
+                '& svg': { fontSize: 22 },
+              })}
             >
-              {downloadingPdf ? 'Preparing…' : 'Download PDF'}
-            </Button>
-            <Button
-              variant="outlined"
-              startIcon={<DownloadIcon />}
-              onClick={handleDownloadExcel}
-              disabled={downloadingExcel}
-            >
-              {downloadingExcel ? 'Preparing…' : 'Download Excel'}
-            </Button>
-            <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/quality')}>
-              Back
-            </Button>
+              <FactCheckIcon />
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Typography
+                  sx={{ fontSize: { xs: 18, sm: 21 }, fontWeight: 800, letterSpacing: -0.2, lineHeight: 1.25, fontVariantNumeric: 'tabular-nums' }}
+                  noWrap
+                >
+                  {inspection.inspection_no}
+                </Typography>
+                <Chip
+                  size="small"
+                  label={STAGE_LABELS[inspection.stage] || inspection.stage}
+                  sx={(theme) => {
+                    const c = inspection.stage === 'FPI' ? 'warning' : 'primary';
+                    return {
+                      height: 22,
+                      fontWeight: 700,
+                      fontSize: 11.5,
+                      borderRadius: 999,
+                      bgcolor: alpha(theme.palette[c].main, 0.12),
+                      color: `${c}.dark`,
+                      border: `1px solid ${alpha(theme.palette[c].main, 0.3)}`,
+                    };
+                  }}
+                />
+                <StatusBadge status={statusLabel} />
+              </Stack>
+              <Stack
+                direction="row"
+                alignItems="center"
+                flexWrap="wrap"
+                useFlexGap
+                divider={<Box component="span" sx={{ width: 4, height: 4, borderRadius: '50%', bgcolor: 'text.disabled', mx: 1.25 }} />}
+                sx={{ mt: 0.25, color: 'text.secondary', rowGap: 0.25 }}
+              >
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+                  <CategoryOutlinedIcon sx={{ fontSize: 15 }} />
+                  <Typography variant="body2" fontWeight={700} color="text.primary" noWrap>
+                    {inspection.item_code}
+                  </Typography>
+                  {inspection.item_name && (
+                    <Typography variant="body2" noWrap sx={{ display: { xs: 'none', lg: 'block' } }}>
+                      · {inspection.item_name}
+                    </Typography>
+                  )}
+                </Stack>
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+                  <BusinessOutlinedIcon sx={{ fontSize: 15 }} />
+                  <Typography variant="body2" noWrap>
+                    {inspection.customer_name}
+                  </Typography>
+                </Stack>
+                {inspection.inspection_datetime && (
+                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+                    <EventOutlinedIcon sx={{ fontSize: 15 }} />
+                    <Typography variant="body2" noWrap>
+                      {dayjs(inspection.inspection_datetime).format('DD MMM YYYY, hh:mm A')}
+                    </Typography>
+                  </Stack>
+                )}
+              </Stack>
+            </Box>
           </Stack>
-        }
-      />
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0, alignSelf: { xs: 'flex-start', md: 'center' } }}>
+            {[
+              { label: 'PDF', icon: <PictureAsPdfOutlinedIcon />, color: 'error', onClick: handleDownloadPdf, busy: downloadingPdf },
+              { label: 'Excel', icon: <TableViewOutlinedIcon />, color: 'success', onClick: handleDownloadExcel, busy: downloadingExcel },
+            ].map((b) => (
+              <Button
+                key={b.label}
+                variant="outlined"
+                size="small"
+                startIcon={b.icon}
+                onClick={b.onClick}
+                disabled={b.busy}
+                sx={(theme) => ({
+                  whiteSpace: 'nowrap',
+                  borderRadius: 999,
+                  px: 1.75,
+                  fontWeight: 600,
+                  color: 'text.primary',
+                  borderColor: theme.palette.divider,
+                  bgcolor: 'background.paper',
+                  boxShadow: `0 1px 4px ${alpha(theme.palette.common.black, 0.06)}`,
+                  '& .MuiButton-startIcon': { color: `${b.color}.main` },
+                  '&:hover': {
+                    borderColor: alpha(theme.palette[b.color].main, 0.5),
+                    bgcolor: alpha(theme.palette[b.color].main, 0.06),
+                  },
+                })}
+              >
+                {b.busy ? 'Preparing…' : b.label}
+              </Button>
+            ))}
+          </Stack>
+        </Stack>
+      </Paper>
 
       <Box sx={{ flex: '1 0 auto' }}>
       {/* Line Item Details - collapsed to just the essentials by default (the rest is one click
           away, not gone) so this card doesn't dominate the screen before the inspector even gets
           to the parameters that actually need their attention. */}
-      <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-        <SectionTitle
-          icon={<DescriptionIcon fontSize="small" />}
-          title="Line Item Details"
-          subtitle={detailsExpanded ? 'Snapshot captured when this inspection was started' : undefined}
-          action={
-            <Button
-              size="small"
-              onClick={() => setDetailsExpanded((v) => !v)}
-              endIcon={detailsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+      <Paper
+        variant="outlined"
+        sx={(theme) => ({
+          mb: 3,
+          borderRadius: 3,
+          overflow: 'hidden',
+          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : alpha(theme.palette.primary.main, 0.025),
+          boxShadow: `0 4px 18px ${alpha(theme.palette.primary.main, 0.07)}`,
+        })}
+      >
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          spacing={2}
+          sx={(theme) => ({
+            px: { xs: 1.5, md: 2 },
+            py: 1,
+            borderBottom: `1px solid ${theme.palette.divider}`,
+            background:
+              theme.palette.mode === 'dark'
+                ? alpha(theme.palette.common.white, 0.02)
+                : `linear-gradient(180deg, ${theme.palette.background.paper} 0%, ${alpha(theme.palette.primary.main, 0.03)} 100%)`,
+          })}
+        >
+          <AccentTitle title="Line Item Details" size="subtitle1" />
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={() => setDetailsExpanded((v) => !v)}
+            endIcon={detailsExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            sx={(theme) => ({
+              borderRadius: 999,
+              px: 2,
+              flexShrink: 0,
+              fontWeight: 600,
+              borderColor: theme.palette.divider,
+              bgcolor: 'background.paper',
+              boxShadow: `0 1px 4px ${alpha(theme.palette.common.black, 0.06)}`,
+            })}
+          >
+            {detailsExpanded ? 'Show Less' : 'View Full Details'}
+          </Button>
+        </Stack>
+
+        <Box sx={{ p: 1.25 }}>
+          <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} alignItems="stretch">
+            <Paper
+              variant="outlined"
+              sx={(theme) => ({ flex: { lg: 2.2 }, borderRadius: 2.5, ...gridCellBorders(theme, { xs: 2, md: 4 }) })}
             >
-              {detailsExpanded ? 'Show Less' : 'View Full Details'}
-            </Button>
-          }
-        />
-        <Grid container spacing={2.5}>
-          <InfoField label="Order No" value={inspection.order_no} />
-          <InfoField label="Lot No" value={inspection.lot_no} />
-          <InfoField label="Item + Size" value={`${inspection.item_code}${formatDimensions(inspection) ? ` / ${formatDimensions(inspection)}` : ''}`} />
-          <InfoField label="Machine" value={`${inspection.machine_code} - ${inspection.machine_name}`} />
-          <InfoField label="Produced Sheets / Slits" value={inspection.quantity_produced} />
-          <InfoField
-            label="Produced Weight (kg)"
-            value={inspection.produced_weight != null ? Number(inspection.produced_weight).toFixed(2) : '—'}
-          />
-          <InfoField label="Inspection Date" value={dayjs(inspection.inspection_datetime).format('DD-MMM-YYYY HH:mm')} />
-        </Grid>
+              <DetailCell label="Order No" value={inspection.order_no} />
+              <DetailCell label="Lot No" value={inspection.lot_no} />
+              <DetailCell label="Item + Size" value={inspection.item_code} secondary={formatDimensions(inspection) || null} />
+              <DetailCell label="Machine" value={inspection.machine_code} secondary={inspection.machine_name} />
+            </Paper>
+            {/* Produced figures - a soft green panel, two columns split by an inset divider. */}
+            <Box
+              sx={(theme) => ({
+                flex: { lg: 1 },
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                alignItems: 'center',
+                borderRadius: 3,
+                border: `1px solid ${alpha(theme.palette.success.main, 0.28)}`,
+                background:
+                  theme.palette.mode === 'dark'
+                    ? alpha(theme.palette.success.main, 0.12)
+                    : `linear-gradient(135deg, ${alpha(theme.palette.success.light, 0.16)} 0%, ${alpha(theme.palette.success.main, 0.09)} 100%)`,
+                boxShadow: `0 4px 14px ${alpha(theme.palette.success.main, 0.12)}, inset 0 1px 0 ${alpha(theme.palette.common.white, 0.6)}`,
+                py: 1,
+              })}
+            >
+              {[
+                { label: 'Produced Sheets / Slits (Nos)', value: fmtNumber(inspection.quantity_produced, 0) },
+                {
+                  label: 'Produced Weight (KG)',
+                  value: inspection.produced_weight != null ? `${fmtNumber(inspection.produced_weight)} kg` : '—',
+                },
+              ].map((f, i) => (
+                <Box
+                  key={f.label}
+                  sx={(theme) => ({
+                    minWidth: 0,
+                    px: 2,
+                    ...(i > 0 && { borderLeft: `1px solid ${alpha(theme.palette.success.dark, 0.22)}` }),
+                  })}
+                >
+                  <Typography
+                    noWrap
+                    sx={(theme) => ({
+                      textTransform: 'uppercase',
+                      fontSize: 11,
+                      fontWeight: 500,
+                      letterSpacing: 0.3,
+                      color: theme.palette.mode === 'dark' ? 'text.secondary' : alpha(theme.palette.grey[800], 0.85),
+                    })}
+                  >
+                    {f.label}
+                  </Typography>
+                  <Typography
+                    noWrap
+                    sx={(theme) => ({
+                      mt: 0.25,
+                      fontSize: { xs: 19, md: 22 },
+                      fontWeight: 800,
+                      lineHeight: 1.2,
+                      color: theme.palette.mode === 'dark' ? theme.palette.success.light : theme.palette.success.dark,
+                    })}
+                  >
+                    {f.value}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          </Stack>
+        </Box>
+
         <Collapse in={detailsExpanded}>
-          <Grid container spacing={2.5} sx={{ mt: 0.5 }}>
-            {inspection.coil_no && <InfoField label="Coil No" value={inspection.coil_no} />}
-            {inspection.grade && <InfoField label="Grade" value={inspection.grade} />}
-            {inspection.coil_size && <InfoField label="Coil Size" value={inspection.coil_size} />}
-            {inspection.coil_wt != null && <InfoField label="Coil Wt (kg)" value={inspection.coil_wt} />}
-            <InfoField label="Operator" value={inspection.operator_name} />
-            <InfoField label="Shift" value={inspection.shift_name} />
-            <InfoField label="Stage" value={STAGE_LABELS[inspection.stage] || inspection.stage} />
-            <InfoField label="Inspection Type" value={inspection.inspection_type} />
-            <InfoField label="Sample Size" value={inspection.sample_size} />
-            <InfoField label="Attempt" value={inspection.attempt_no} />
-            <InfoField label="Inspector" value={inspection.inspector_full_name} />
-            <InfoField
-              label="Released to Inventory"
-              value={inspection.released_to_inventory ? `Yes (${dayjs(inspection.released_at).format('DD-MMM-YYYY')})` : 'No'}
-            />
-          </Grid>
+          <Box sx={(theme) => ({ px: { xs: 1.5, md: 2 }, pb: 1.25, pt: 0, borderTop: `1px solid ${theme.palette.divider}` })}>
+            <Box sx={{ py: 1, px: 0.5 }}>
+              <AccentTitle title="Other Information" size="subtitle1" />
+            </Box>
+            <Paper
+              variant="outlined"
+              sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 2, sm: 3, md: 4, lg: 6 }) })}
+            >
+              {inspection.coil_no && <DetailCell label="Coil No" value={inspection.coil_no} />}
+              {inspection.grade && <DetailCell label="Grade" value={inspection.grade} />}
+              {inspection.coil_size && <DetailCell label="Coil Size" value={inspection.coil_size} />}
+              {inspection.coil_wt != null && <DetailCell label="Coil Wt (kg)" value={fmtNumber(inspection.coil_wt)} />}
+              <DetailCell label="Operator" value={inspection.operator_name || '—'} />
+              <DetailCell label="Shift" value={inspection.shift_name} />
+              <DetailCell label="Stage" value={STAGE_LABELS[inspection.stage] || inspection.stage} />
+              <DetailCell label="Inspection Type" value={inspection.inspection_type} />
+              <DetailCell label="Sample Size" value={inspection.sample_size} />
+              <DetailCell label="Attempt" value={inspection.attempt_no} />
+              <DetailCell label="Inspector" value={inspection.inspector_full_name} />
+              <DetailCell
+                label="Released to Inventory"
+                value={inspection.released_to_inventory ? `Yes (${dayjs(inspection.released_at).format('DD-MMM-YYYY')})` : 'No'}
+              />
+            </Paper>
+          </Box>
         </Collapse>
       </Paper>
 
@@ -556,24 +956,27 @@ export default function InspectionReport() {
       {inspection.stage === 'LPI' &&
         ['APPROVED', 'APPROVED_WITH_DEVIATION', 'PARTIALLY_ACCEPTED'].includes(inspection.status) &&
         !inspection.released_to_inventory && (
-        <Alert
-          severity="success"
-          sx={{ mb: 3 }}
+        <ActionBanner
+          color="success"
+          icon={<Inventory2Icon />}
+          title={`Ready to release · ${QUALITY_STATUS_LABELS[inspection.status]}`}
           action={
             <Button
-              color="inherit"
-              size="small"
+              variant="contained"
+              color="success"
               startIcon={<Inventory2Icon />}
               onClick={() => release.mutate()}
               disabled={release.isPending}
+              sx={{ px: 2.5, whiteSpace: 'nowrap' }}
             >
-              Release to Inventory
+              {release.isPending ? 'Releasing...' : 'Release to Inventory'}
             </Button>
           }
         >
-          This inspection is {QUALITY_STATUS_LABELS[inspection.status]}. Release the accepted quantity ({inspection.quantity_accepted ?? 0} sheets / slits) to Finished Goods Store
-          when ready.
-        </Alert>
+          Release the accepted quantity -{' '}
+          <strong>{inspection.accepted_weight != null ? `${fmtNumber(inspection.accepted_weight)} kg` : 'weight not calculable'}</strong> (
+          {fmtNumber(inspection.quantity_accepted ?? 0, 0)} sheets / slits) - to the Finished Goods Store when ready.
+        </ActionBanner>
       )}
       {release.isError && (
         <Alert severity="error" sx={{ mb: 3 }}>
@@ -581,26 +984,31 @@ export default function InspectionReport() {
         </Alert>
       )}
       {!!inspection.released_to_inventory && (
-        <Alert
-          severity="success"
-          icon={<CheckCircleIcon fontSize="inherit" />}
-          sx={{ mb: 3 }}
+        <ActionBanner
+          color="success"
+          icon={<CheckCircleIcon />}
+          title="Released to Finished Goods Store"
           action={
             releasedTransaction && (
               <Button
-                color="inherit"
-                size="small"
+                variant="outlined"
+                color="success"
                 startIcon={<ReceiptLongIcon />}
                 onClick={() => setViewTransactionId(releasedTransaction.id)}
+                sx={{ whiteSpace: 'nowrap' }}
               >
                 View Inventory Transaction
               </Button>
             )
           }
         >
-          ✓ {inspection.quantity_accepted} sheets / slits released to Finished Goods Store
-          {releasedTransaction ? ` (${releasedTransaction.transaction_no})` : ''}
-        </Alert>
+          <strong>
+            {releasedTransaction ? `${fmtNumber(releasedTransaction.quantity)} kg` : `${fmtNumber(inspection.quantity_accepted, 0)} sheets / slits`}
+          </strong>
+          {releasedTransaction ? ` (${fmtNumber(releasedTransaction.pieces ?? inspection.quantity_accepted, 0)} sheets / slits)` : ''} released
+          {inspection.released_at ? ` on ${dayjs(inspection.released_at).format('DD MMM YYYY, hh:mm A')}` : ''}
+          {releasedTransaction ? ` · ${releasedTransaction.transaction_no}` : ''}
+        </ActionBanner>
       )}
 
       {!!inspection.released_to_inventory && inspection.ext_sync_status === 'SENT' && (
@@ -640,7 +1048,31 @@ export default function InspectionReport() {
 
       {/* Parameter results */}
       <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-        <SectionTitle icon={<PlaylistAddCheckIcon fontSize="small" />} title="Inspection Parameters" />
+        <SectionTitle
+          icon={<PlaylistAddCheckIcon fontSize="small" />}
+          title="Inspection Parameters"
+          subtitle={paramRows.length ? `${paramRows.length} parameter${paramRows.length === 1 ? '' : 's'} checked` : undefined}
+          action={
+            paramRows.length > 0 && (
+              <Stack direction="row" spacing={1}>
+                <Chip
+                  size="small"
+                  label={`${paramRows.filter((r) => r.result === 'PASS').length} Pass`}
+                  sx={(theme) => ({ fontWeight: 700, bgcolor: alpha(theme.palette.success.main, 0.12), color: 'success.dark' })}
+                />
+                <Chip
+                  size="small"
+                  label={`${paramRows.filter((r) => r.result === 'FAIL').length} Fail`}
+                  sx={(theme) => ({
+                    fontWeight: 700,
+                    bgcolor: alpha(theme.palette.error.main, paramRows.some((r) => r.result === 'FAIL') ? 0.12 : 0.05),
+                    color: paramRows.some((r) => r.result === 'FAIL') ? 'error.dark' : 'text.secondary',
+                  })}
+                />
+              </Stack>
+            )
+          }
+        />
         {editable && !paramRows.length && catchUpPlanDetail?.parameters?.length > 0 && (
           <Alert
             severity="info"
@@ -668,14 +1100,31 @@ export default function InspectionReport() {
             Inspection Plans, or record the decision below without parameter-level results.
           </Alert>
         )}
+        {/* Capped height: a long parameter list scrolls inside this box (header row sticky)
+            instead of stretching the whole page. */}
         {paramRows.length > 0 && (
+          <Box
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+              overflow: 'auto',
+              maxHeight: { xs: '60vh', md: 'calc(100vh - 340px)' },
+            }}
+          >
           <Table
             size="small"
+            stickyHeader
             sx={{
+              '& .MuiTableCell-stickyHeader': {
+                boxShadow: (theme) => `0 2px 4px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.12)}`,
+              },
               // Head cells already get a solid background + bold/uppercase styling from the
               // theme's MuiTableCell.head override (theme.js) - overriding it with a
               // semi-transparent action.hover here just washed that out.
-              '& .MuiTableCell-root': { border: '1px solid', borderColor: 'divider' },
+              '& .MuiTableCell-root': { borderBottom: '1px solid', borderColor: 'divider', px: 2, py: 1.1 },
+              '& .MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': { bgcolor: 'action.hover' },
+              '& .MuiTableBody-root .MuiTableRow-root:last-of-type .MuiTableCell-root': { borderBottom: 'none' },
             }}
           >
             <TableHead>
@@ -694,11 +1143,19 @@ export default function InspectionReport() {
             <TableBody>
               {paramRows.map((row, idx) => (
                 <TableRow key={row.key}>
-                  <TableCell sx={{ minWidth: 160 }}>{row.parameterName}</TableCell>
-                  <TableCell sx={{ minWidth: 150 }}>{CATEGORY_LABELS[row.parameterCategory]}</TableCell>
-                  <TableCell>{row.specification || '—'}</TableCell>
-                  <TableCell>{row.tolerance || '—'}</TableCell>
-                  <TableCell>{row.unitOfMeasure || '—'}</TableCell>
+                  <TableCell sx={{ minWidth: 180 }}>
+                    <Typography variant="body2" fontWeight={600}>
+                      {row.parameterName}
+                    </Typography>
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 130 }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      {CATEGORY_LABELS[row.parameterCategory]}
+                    </Typography>
+                  </TableCell>
+                  <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{row.specification || '—'}</TableCell>
+                  <TableCell sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.secondary' }}>{row.tolerance || '—'}</TableCell>
+                  <TableCell sx={{ color: 'text.secondary' }}>{row.unitOfMeasure || '—'}</TableCell>
                   <TableCell sx={{ minWidth: 140 }}>
                     {editable ? (
                       <TextField
@@ -708,7 +1165,14 @@ export default function InspectionReport() {
                         onChange={(e) => updateParamRow(idx, { actualValue: e.target.value })}
                       />
                     ) : (
-                      row.actualValue || '—'
+                      <Typography
+                        variant="body2"
+                        fontWeight={700}
+                        color={row.result === 'FAIL' ? 'error.main' : 'text.primary'}
+                        sx={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {row.actualValue || '—'}
+                      </Typography>
                     )}
                   </TableCell>
                   <TableCell>
@@ -727,7 +1191,24 @@ export default function InspectionReport() {
                         </ToggleButton>
                       </ToggleButtonGroup>
                     ) : (
-                      row.result && <Chip size="small" label={row.result} color={row.result === 'PASS' ? 'success' : 'error'} />
+                      row.result && (
+                        <Chip
+                          size="small"
+                          icon={row.result === 'PASS' ? <CheckCircleIcon /> : <CancelOutlinedIcon />}
+                          label={row.result === 'PASS' ? 'Pass' : 'Fail'}
+                          sx={(theme) => {
+                            const c = row.result === 'PASS' ? 'success' : 'error';
+                            return {
+                              fontWeight: 700,
+                              height: 24,
+                              bgcolor: alpha(theme.palette[c].main, 0.12),
+                              color: `${c}.dark`,
+                              border: `1px solid ${alpha(theme.palette[c].main, 0.3)}`,
+                              '& .MuiChip-icon': { color: 'inherit', fontSize: 15 },
+                            };
+                          }}
+                        />
+                      )
                     )}
                   </TableCell>
                   <TableCell sx={{ minWidth: 140 }}>
@@ -753,6 +1234,7 @@ export default function InspectionReport() {
               ))}
             </TableBody>
           </Table>
+          </Box>
         )}
         {editable && paramRows.length > 0 && (
           <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
@@ -773,33 +1255,75 @@ export default function InspectionReport() {
           been recorded there's nothing left to fill in, so the read-only summary just stays on
           the main screen instead of needing its own click-through. */}
       {!editable && (
-        <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-          <SectionTitle icon={<FactCheckIcon fontSize="small" />} title="Quality Decision" color="success" />
-          <Grid container spacing={2}>
-            <InfoField label="Quantity Accepted" value={inspection.quantity_accepted} />
-            <InfoField label="Quantity Rework" value={inspection.quantity_rework} />
-            <InfoField label="Quantity Rejected" value={inspection.quantity_rejected} />
-            <InfoField label="Rejection Reason" value={inspection.rejection_reason} />
-            <InfoField label="Root Cause" value={inspection.root_cause} />
-            <InfoField label="Corrective Action" value={inspection.corrective_action} />
-            <InfoField label="Preventive Action" value={inspection.preventive_action} />
-            <InfoField label="Remarks" value={inspection.remarks} />
+        <Paper
+          variant="outlined"
+          sx={(theme) => ({
+            mb: 3,
+            borderRadius: 3,
+            overflow: 'hidden',
+            bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : alpha(theme.palette.primary.main, 0.025),
+            boxShadow: `0 4px 18px ${alpha(theme.palette.primary.main, 0.07)}`,
+          })}
+        >
+          <Box
+            sx={(theme) => ({
+              px: { xs: 1.5, md: 2 },
+              py: 1,
+              borderBottom: `1px solid ${theme.palette.divider}`,
+              background:
+                theme.palette.mode === 'dark'
+                  ? alpha(theme.palette.common.white, 0.02)
+                  : `linear-gradient(180deg, ${theme.palette.background.paper} 0%, ${alpha(theme.palette.primary.main, 0.03)} 100%)`,
+            })}
+          >
+            <AccentTitle title="Quality Decision" size="subtitle1" />
+          </Box>
+
+          <Stack spacing={1.25} sx={{ p: 1.25 }}>
+            <Paper variant="outlined" sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 3 }) })}>
+              <DetailCell
+                label="Quantity Accepted"
+                value={fmtNumber(inspection.quantity_accepted, 0)}
+                valueSx={{ fontSize: 18, color: 'success.main' }}
+              />
+              <DetailCell
+                label="Quantity Rework"
+                value={fmtNumber(inspection.quantity_rework, 0)}
+                valueSx={{ fontSize: 18, ...(Number(inspection.quantity_rework) > 0 && { color: 'warning.main' }) }}
+              />
+              <DetailCell
+                label="Quantity Rejected"
+                value={fmtNumber(inspection.quantity_rejected, 0)}
+                valueSx={{ fontSize: 18, ...(Number(inspection.quantity_rejected) > 0 && { color: 'error.main' }) }}
+              />
+            </Paper>
+
+            <Paper variant="outlined" sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 1, sm: 2, md: 3, lg: 5 }) })}>
+              <DetailCell label="Rejection Reason" value={inspection.rejection_reason || '—'} />
+              <DetailCell label="Root Cause" value={inspection.root_cause || '—'} />
+              <DetailCell label="Corrective Action" value={inspection.corrective_action || '—'} />
+              <DetailCell label="Preventive Action" value={inspection.preventive_action || '—'} />
+              <DetailCell label="Remarks" value={inspection.remarks || '—'} />
+            </Paper>
+
             {inspection.capa && (
               <>
-                <Grid item xs={12}>
-                  <Divider sx={{ my: 1 }} />
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    CAPA
-                  </Typography>
-                </Grid>
-                <InfoField label="Corrective Action" value={inspection.capa.corrective_action} />
-                <InfoField label="Preventive Action" value={inspection.capa.preventive_action} />
-                <InfoField label="Owner" value={inspection.capa.owner_name} />
-                <InfoField label="Due Date" value={inspection.capa.due_date} />
-                <InfoField label="Status" value={inspection.capa.status} />
+                <Box sx={{ pt: 0.5, px: 0.5 }}>
+                  <AccentTitle title="CAPA" size="subtitle1" />
+                </Box>
+                <Paper variant="outlined" sx={(theme) => ({ borderRadius: 2.5, ...gridCellBorders(theme, { xs: 1, sm: 2, md: 3, lg: 5 }) })}>
+                  <DetailCell label="Corrective Action" value={inspection.capa.corrective_action || '—'} />
+                  <DetailCell label="Preventive Action" value={inspection.capa.preventive_action || '—'} />
+                  <DetailCell label="Owner" value={inspection.capa.owner_name || '—'} />
+                  <DetailCell
+                    label="Due Date"
+                    value={inspection.capa.due_date ? dayjs(inspection.capa.due_date).format('DD MMM YYYY') : '—'}
+                  />
+                  <DetailCell label="Status" value={inspection.capa.status || '—'} />
+                </Paper>
               </>
             )}
-          </Grid>
+          </Stack>
         </Paper>
       )}
       </Box>
@@ -1020,6 +1544,11 @@ export default function InspectionReport() {
               rework={decisionForm.quantityRework}
               rejected={decisionForm.quantityRejected}
               lotNo={inspection.lot_no}
+              kgPerPiece={
+                Number(inspection.produced_weight) > 0 && Number(inspection.quantity_produced) > 0
+                  ? Number(inspection.produced_weight) / Number(inspection.quantity_produced)
+                  : null
+              }
             />
 
             {decisionForm.status === 'REJECTED' && (

@@ -8,6 +8,8 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SecurityIcon from '@mui/icons-material/Security';
 import CategoryIcon from '@mui/icons-material/Category';
+import AssessmentIcon from '@mui/icons-material/Assessment';
+import TollIcon from '@mui/icons-material/Toll';
 import { PERMISSIONS } from '../constants';
 
 /**
@@ -16,9 +18,8 @@ import { PERMISSIONS } from '../constants';
  * flattened `NAV_ITEMS` list rather than maintaining two separate copies of "which path maps to
  * which label."
  *
- * Only 3 groups (not the design brief's 4) - there's nothing to put under an "ANALYTICS" group
- * yet (no Reports module exists), and an empty group heading would read as a bug rather than a
- * deliberate scope decision. Re-add it once a real analytics/reports module exists.
+ * The ANALYTICS group holds the Reports module (Production and Machine Run Time & Downtime
+ * reports), gated by report.view.
  */
 export const NAV_GROUPS = [
   {
@@ -30,10 +31,17 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    label: 'QUALITY & INVENTORY',
+    label: 'QUALITY & FG STOCK',
     items: [
       { label: 'Quality', icon: <FactCheckIcon />, path: '/quality', permission: PERMISSIONS.QUALITY_VIEW },
-      { label: 'Inventory', icon: <WarehouseIcon />, path: '/inventory', permission: PERMISSIONS.INVENTORY_VIEW },
+      { label: 'FG Stock', icon: <WarehouseIcon />, path: '/inventory', permission: PERMISSIONS.INVENTORY_VIEW },
+    ],
+  },
+  {
+    label: 'ANALYTICS',
+    items: [
+      { label: 'Reports', icon: <AssessmentIcon />, path: '/reports', permission: PERMISSIONS.REPORT_VIEW },
+      { label: 'Coil Consumption', icon: <TollIcon />, path: '/coil-consumption', permission: PERMISSIONS.COIL_VIEW },
     ],
   },
   {

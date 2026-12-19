@@ -70,7 +70,7 @@ export default function AdjustmentDialog({ open, onClose, initial }) {
               onChange={(lotNo, dims) => setForm((f) => ({ ...f, lotNo, ...dims }))}
             />
         <TextField
-          label="Quantity"
+          label="Quantity (kg)"
           type="number"
           required
           value={form.quantity}

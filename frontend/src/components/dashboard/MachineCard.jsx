@@ -90,8 +90,12 @@ export default function MachineCard({ machine, now, onClick }) {
   // every other state (Idle/Down/Maintenance) keeps the plain neutral outline.
   const isRunning = machine.status === 'Running' && !machine.isDown;
 
+  // Produced shown in kg (total produced weight), same unit as Target (planned kg).
+  const producedKg = Number(machine.producedWeight) || 0;
+  const fmtKg = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+
   const vsTargetPercent =
-    machine.targetQty > 0 ? Math.round(((machine.producedQty - machine.targetQty) / machine.targetQty) * 1000) / 10 : null;
+    machine.targetQty > 0 ? Math.round(((producedKg - machine.targetQty) / machine.targetQty) * 1000) / 10 : null;
 
   return (
     <Box
@@ -188,13 +192,23 @@ export default function MachineCard({ machine, now, onClick }) {
         />
         <Box sx={{ minWidth: 0, flexGrow: 1 }}>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>
-            Produced / Target
+            Produced / Target (kg)
           </Typography>
-          <Typography variant="h5" fontWeight={800} noWrap sx={{ color: 'text.primary' }}>
-            {machine.producedQty.toLocaleString()}
-            <Typography component="span" variant="body1" color="text.secondary" fontWeight={600}>
-              {' '}/ {machine.targetQty > 0 ? machine.targetQty.toLocaleString() : '—'}
+          {/* Produced on its own line, target underneath - side by side, a 5-digit pair didn't fit
+              next to the OEE ring and the target got cut off ("58,72..."). */}
+          <Typography
+            fontWeight={800}
+            noWrap
+            title={`${fmtKg(producedKg)} kg`}
+            sx={{ color: 'text.primary', fontSize: { xs: 22, sm: 24 }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}
+          >
+            {fmtKg(producedKg)}
+            <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, color: 'text.secondary', ml: 0.5 }}>
+              kg
             </Typography>
+          </Typography>
+          <Typography variant="body2" color="text.secondary" fontWeight={600} noWrap sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            of {machine.targetQty > 0 ? `${fmtKg(machine.targetQty)} kg target` : 'no target'}
           </Typography>
           {vsTargetPercent != null && (
             <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: vsTargetPercent >= 0 ? 'success.main' : 'error.main' }}>

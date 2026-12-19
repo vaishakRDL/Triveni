@@ -6,6 +6,7 @@ import { alpha } from '@mui/material/styles';
 import Header from './Header';
 import Sidebar, { DRAWER_WIDTH, DRAWER_WIDTH_COLLAPSED } from './Sidebar';
 import Footer from './Footer';
+import ChatbotWidget from '../components/chatbot/ChatbotWidget';
 
 const SIDEBAR_COLLAPSED_KEY = 'tiveni.sidebarCollapsed';
 
@@ -78,6 +79,8 @@ export default function MainLayout() {
         </Box>
         <Footer />
       </Box>
+
+      <ChatbotWidget />
     </Box>
   );
 }

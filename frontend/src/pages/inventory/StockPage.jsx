@@ -24,10 +24,10 @@ import { dimensionColumns } from '../../utils/dimensions';
 const SUMMARY_COLUMNS = [
   { key: 'item_code', label: 'Item' },
   ...dimensionColumns(),
-  { key: 'available_qty', label: 'Available' },
-  { key: 'reserved_qty', label: 'Reserved' },
-  { key: 'hold_qty', label: 'On Hold' },
-  { key: 'total_qty', label: 'Total', render: (row) => <strong>{row.total_qty}</strong> },
+  { key: 'available_qty', label: 'Available (kg)' },
+  { key: 'reserved_qty', label: 'Reserved (kg)' },
+  { key: 'hold_qty', label: 'On Hold (kg)' },
+  { key: 'total_qty', label: 'Total (kg)', render: (row) => <strong>{row.total_qty}</strong> },
 ];
 
 const BATCH_COLUMNS = [
@@ -36,9 +36,11 @@ const BATCH_COLUMNS = [
   { key: 'lot_no', label: 'Batch / Lot', render: (row) => row.lot_no || '—' },
   { key: 'warehouse_name', label: 'Warehouse' },
   { key: 'location_code', label: 'Location' },
-  { key: 'available_qty', label: 'Available' },
-  { key: 'reserved_qty', label: 'Reserved' },
-  { key: 'hold_qty', label: 'On Hold' },
+  { key: 'available_qty', label: 'Available (kg)' },
+  { key: 'reserved_qty', label: 'Reserved (kg)' },
+  { key: 'hold_qty', label: 'On Hold (kg)' },
+  // Reference only - Sheets / Slits released to stock for this lot (stock itself is KG).
+  { key: 'released_pieces', label: 'Sheets / Slits Released', render: (row) => (row.released_pieces != null ? Number(row.released_pieces).toLocaleString('en-IN') : '—') },
 ];
 
 /**
@@ -84,8 +86,8 @@ export default function StockPage() {
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
         <KpiCard icon={<Inventory2Icon fontSize="small" />} color="primary" label="SKUs in Stock" value={totals.skus} />
-        <KpiCard icon={<WarehouseIcon fontSize="small" />} color="success" label="Total Available Qty" value={totals.available.toLocaleString()} />
-        <KpiCard icon={<LockClockIcon fontSize="small" />} color="warning" label="Total On Hold Qty" value={totals.hold.toLocaleString()} />
+        <KpiCard icon={<WarehouseIcon fontSize="small" />} color="success" label="Total Available Qty (KG)" value={totals.available.toLocaleString()} />
+        <KpiCard icon={<LockClockIcon fontSize="small" />} color="warning" label="Total On Hold Qty (KG)" value={totals.hold.toLocaleString()} />
       </Stack>
 
       <FilterBar>

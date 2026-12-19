@@ -87,10 +87,10 @@ const MACHINE_COLUMN = {
 const PLAN_COLUMNS = [
   {
     key: 'order_no',
-    label: 'Order No', // the production order's generated number, shared by all its lines
+    label: 'Order No', // the line item's own Order No (from the source system); falls back to the production order's number
     render: (row) => (
       <Typography variant="body2" fontWeight={600} noWrap>
-        {row.order_no}
+        {row.source_order_no || row.order_no}
       </Typography>
     ),
   },
@@ -154,7 +154,7 @@ const PLAN_COLUMNS = [
   },
   {
     key: 'produced_qty',
-    label: 'Produced Sheets / Slits',
+    label: 'Produced Sheets / Slits (Nos)',
     render: (row) => (
       <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
         {fmtNumber(row.produced_qty, 0)}
@@ -165,7 +165,7 @@ const PLAN_COLUMNS = [
   // dimensions and Coil Info - "—" until everything it needs is filled in. Bar = share of Qty.
   {
     key: 'produced_weight',
-    label: 'Produced Weight (kg)',
+    label: 'Produced Weight (KG)',
     render: (row) => {
       if (row.produced_weight == null) return '—';
       const pct = Number(row.quantity) > 0 ? Math.min(100, (Number(row.produced_weight) / Number(row.quantity)) * 100) : 0;
@@ -257,7 +257,7 @@ export default function MachinePlanning() {
     return allRows.filter(
       (r) =>
         !q ||
-        [r.order_no, r.item_code, r.customer_name, r.machine_code, r.operator_name, r.lot_no, r.coil_no]
+        [r.source_order_no, r.order_no, r.item_code, r.customer_name, r.machine_code, r.operator_name, r.lot_no, r.coil_no]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q))
     );

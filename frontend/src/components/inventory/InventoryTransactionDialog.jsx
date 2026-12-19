@@ -129,7 +129,8 @@ export default function InventoryTransactionDialog({ transactionId, onClose }) {
               <InfoField label="Item" value={txn.item_code} />
               <InfoField label="Thick x Width x Length" value={formatDimensions(txn) || '—'} />
               <InfoField label="Lot No" value={txn.lot_no || '—'} />
-              <InfoField label="Quantity" value={txn.quantity} />
+              <InfoField label="Quantity (kg)" value={Number(txn.quantity).toLocaleString('en-IN')} />
+              {txn.pieces != null && <InfoField label="Sheets / Slits" value={Number(txn.pieces).toLocaleString('en-IN')} />}
             </Section>
 
             <Section title="References">
