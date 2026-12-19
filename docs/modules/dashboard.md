@@ -41,7 +41,7 @@ Each active machine has a card (marker 6 shows one):
 | **Status badge** (top-right) | **Running** (green), **Idle** (grey), **Down** (red), **Maintenance** (amber), **Breakdown** (red) or **Offline** (grey). *Maintenance/Breakdown/Offline* come from the machine's status in the Machine master. |
 | Downtime reason (red tag) | Shown while the machine is down, e.g. *Material Shortage*, *Machine Breakdown*. Hover to see the start time. |
 | **OEE ring** | The machine's OEE % for the current shift (— when not available). |
-| **Produced / Target (kg)** | Weight produced so far vs. the planned quantity for the current shift. **— ** means no target is scheduled. When a target exists, a *+X% / –X% vs target* indicator appears. |
+| **Produced / Target (kg)** | The produced weight in large type (e.g. **13,541 kg**), with *of 34,260 kg target* underneath – the planned quantity for the current shift (*no target* when nothing is scheduled). A *+X% / –X% vs target* indicator follows. |
 | **Runtime** | Time spent actually running today (from Start/Resume to Stop/Complete). |
 | **Downtime** | Downtime logged today. |
 | **Availability** / **Performance** | The two OEE factors for the current shift. |
@@ -63,10 +63,10 @@ Opened by clicking a machine card. Use the **←** arrow (top-left) to return to
 |---|---|
 | **OEE** | OEE for this shift. |
 | **Availability** | Running time ÷ planned production time. |
-| **Performance** | Actual production rate ÷ the machine's ideal rate (from Machine master), capped at 100%. |
+| **Performance** | Actual production rate ÷ the machine's ideal **Production Rate** (Masters → Machines), capped at 100%. If no Production Rate is set, Performance – and therefore OEE – shows 0%. |
 | **Quality** | Accepted ÷ (accepted + rejected) quantity from this shift's inspections (100% when nothing has been inspected). |
 | **Machine Status** | Running / Idle / Maintenance / Breakdown / Offline. |
-| **Shift Production** | Produced vs target for the current shift. |
+| **Shift Production** | Produced weight (kg) for the current shift, with *of <target> kg · <n>%* underneath. |
 | **Today's Downtime** | Total downtime today. |
 
 The small coloured dot on each tile shows whether the value is healthy (green) or needs attention (red).
@@ -75,12 +75,12 @@ The small coloured dot on each tile shows whether the value is healthy (green) o
 
 | Section | What it shows |
 |---|---|
-| **Live Production** | Produced Quantity, Target Quantity, Remaining Quantity, Production Efficiency, Current Rate (per hour) and Est. Completion for the job running now. |
+| **Live Production** | For the current shift, all in **kg**: Produced Quantity (with the sheets / slits count in Nos underneath), Target Quantity, Remaining Quantity, Production Efficiency (produced kg ÷ target kg), Current Rate (**kg/hr**) and Est. Completion. |
 | **Runtime Analytics** | How the elapsed shift time split into **Running**, **Idle**, **Downtime** and **Setup** (changeover). |
 | **OEE Dashboard** | OEE ring with Availability, Performance and Quality bars, plus Good and Reject counts. |
-| **Production Trend** | Produced vs target over time. Switch between **Today**, **Weekly** and **Monthly**. |
+| **Production Trend** | **Produced (kg)** vs **Target (kg)** over time. **Today**: per hour, the target being the kg per hour needed to meet the current shift's plan; **Weekly / Monthly**: per day. |
 | **Downtime Trends** | Total downtime, number of events, longest event, availability and trend for **Today / Weekly / Monthly**. |
-| **Shift Performance** | One card per shift (the current one is marked **Current**): Produced / Target, Efficiency, Runtime, Downtime. |
+| **Shift Performance** | One card per shift (the current one is marked **Current**): **Produced / Target (kg)** with a progress bar and the sheets / slits count (Nos), then Efficiency, Runtime and Downtime. |
 | **Reliability & Utilization** | **Machine Utilization** (running ÷ elapsed today), **MTBF** (mean time between failures, last 14 days) and **MTTR** (mean time to repair, with number of failures). |
 
 A section that has no data for the period shows a message such as *No production recorded in this period yet.*
@@ -100,7 +100,8 @@ A section that has no data for the period shows a message such as *No production
 |---|---|
 | A machine is producing but shows **Idle**. | The operator has not pressed **Start** (or pressed **Stop**) in the operator app. Status follows the job timer, not the machine's power. |
 | **Produced / Target** shows `—` for target. | No line is scheduled for this machine in the current shift. |
-| OEE shows `—`. | The machine is not in a shift right now, or there is no data yet for the shift. |
+| OEE shows `—`. | The machine is not in a shift right now (e.g. a gap between shifts), or there is no data yet for the shift. |
+| OEE and Performance show **0%** although the machine produced. | The machine has no **Production Rate** in Masters → Machines. Enter its rated sheets per hour. |
 | A machine is missing from the dashboard. | Only *active* machines are shown. Check the machine in **Masters → Machines**. |
 
 ## 7. Dependencies

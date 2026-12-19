@@ -67,7 +67,9 @@ Errors: *A user with email "…" already exists*, *The Super Administrator role 
 ### 4.2 Change a role's permissions
 
 1. Click **Manage Permissions** on the role.
-2. Tick or untick permissions (grouped by module).
+2. Tick or untick permissions (grouped by module; the *inventory* permissions are grouped under **FG Stock**, and each shows a short description).
+
+![Role permissions](../images/roles-permissions.png)
 3. Save. Users with that role get the change automatically (the next time their session refreshes).
 
 ### 4.3 Protected roles

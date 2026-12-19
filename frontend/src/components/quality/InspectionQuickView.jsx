@@ -37,8 +37,7 @@ function Field({ label, value, secondary }) {
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600, fontSize: 10.5 }}
-        noWrap
+        sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600, fontSize: 10.5, lineHeight: 1.3 }}
       >
         {label}
       </Typography>

@@ -27,6 +27,12 @@ Check spam. The link is valid for **30 minutes** and works once – request a ne
 **My role was changed but I still see the old menus.**
 Changes reach your session when it next refreshes. Log out and log in again to see them immediately.
 
+**Reports or Coil Consumption is missing for an administrator.**
+These menus need the *report.view* / *coil.view* permissions, which are added to the database by an update (database migration). If even the Administrator doesn't see them, ask IT to run the pending database update (`npm run migrate`) and restart the server; then log out and log in again.
+
+**Where did "Inventory" go?**
+It was renamed **FG Stock** (sidebar group **QUALITY & FG STOCK**). The screens and permissions are the same.
+
 ## Production orders and import
 
 **"Unknown machine code(s) …" – nothing was imported.**
@@ -73,13 +79,25 @@ There is no screen for re-assigning lines in this version. Correct the plan and 
 Either Coil Info has not been entered (*Add Coil Info before starting production*), or another job is already running on this machine (*Another order is running on this machine*). Stop or complete the other job first.
 
 **I can't type in Produced Sheets / Slits.**
-The job hasn't been started and has no Coil Info (*Add Coil Info and press Start first*), another job is running, or the job is completed (*Completed - cannot be changed*).
+The job hasn't been started and has no Coil Info (*Add Coil Info and press Start first*), or another job is running. A **completed** job can still be corrected – unless its lot was already released to FG stock (*This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed*).
+
+**I entered a wrong count and the job became Completed.**
+Type the correct count in the same field and click ✓ (*Save correction*). If the corrected weight is below Qty, the job returns to **Stopped**; press **Resume** to continue.
+
+**The QR scanner says "Camera access requires a secure connection (HTTPS)".**
+Browsers allow the live camera only on `https://` or `localhost` addresses. Until the operator app is served over HTTPS, on each tablet/PC with Chrome or Edge: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (Edge: `edge://flags/…`), enter the operator address exactly as in the address bar without the path (e.g. `http://192.168.1.18:5180`), set it to **Enabled** and click **Relaunch**. Then allow camera access when asked. Alternatively type the Coil No, or use a USB/Bluetooth barcode scanner in the Coil No field.
+
+**Home shows "BETWEEN SHIFTS · TODAY SO FAR".**
+The current time is not inside any shift (e.g. Shift A ends 18:00, Shift B starts 20:00). The cards show today's totals until the next shift; OEE appears once a shift starts. If the gap is not intended, correct the times in **Configuration → Shifts**.
+
+**The progress bar shows 99% but the job keeps running.**
+The job completes only when Produced Weight ≥ Qty. Hover the bar to see how many kg are still to go – usually one or two more sheets.
 
 **Get Coil Info fails.**
 Messages such as *No coil info found for "…"*, *Coil lookup API timed out*, or *Coil lookup API is not configured* mean the external coil system couldn't help – type the Grade, Coil Size and Coil Wt manually. *Division is required to look up coil info* means the line has no division.
 
 **The job didn't become Completed even though we finished.**
-Completion is automatic only when the **produced weight reaches the planned Qty (kg)**. Check the produced count was saved (✓), and that the weight can be calculated (dimensions; Coil Info on slitting lines).
+Completion is automatic only when the **produced weight reaches the planned Qty (kg)** – e.g. 597 sheets × 24.53 kg = 14,645 kg is still below a 14,680 kg Qty; it completes at 599 sheets. Check the produced count was saved (✓), and that the weight can be calculated (dimensions; Coil Info on slitting lines).
 
 **Downtime: "This machine already has an active downtime - end it before starting another."**
 Open Downtime and click **End Downtime** first.
@@ -131,7 +149,7 @@ An administrator must create/activate a location in **Configuration → Warehous
 **The external Produced Qty update shows pending / failed.**
 The stock release is already done and is not affected. The system retries automatically; you can also use **Retry**. If it keeps failing, contact IT.
 
-## Inventory
+## FG Stock (Inventory)
 
 **"Insufficient available stock for …".**
 You are moving or holding more than is available for that item, size, batch and location. Check the batch detail on the **Stock** tab (type the Item Code).
@@ -153,8 +171,25 @@ Status follows the job timer. The operator must press **Start** (or **Resume**).
 **OEE is very low although the machine ran all shift.**
 Check the **Performance** factor – the machine's **Production Rate** in Masters → Machines may be set higher than realistic.
 
+**OEE and Performance show 0%.**
+The machine has no **Production Rate** set in Masters → Machines.
+
 **Target shows "—".**
 Nothing is scheduled on that machine in the current shift.
+
+## Reports and Coil Consumption
+
+**The report is empty / didn't change.**
+Reports and Coil Consumption load only when you click **View**. Click **View** again (even with the same filters) to fetch the latest figures.
+
+**A coil shows "Over-consumed".**
+More weight was produced from it than its opening stock – usually the Coil Wt was typed wrongly on the shop floor. If extra material was genuinely used, record it with **Add stock** in the coil's detail.
+
+**A coil's Consumed is 0 although lines ran on it before the module was installed.**
+IT must run the one-time coil stock load (`node scripts/buildCoilStock.js --apply`), which books existing lines. It is safe to run more than once.
+
+**Production Efficiency shows "—" in Reports.**
+The machine has no Production Rate in Masters → Machines.
 
 ## General
 

@@ -1,16 +1,16 @@
-# Inventory (Finished Goods)
+# FG Stock (Finished Goods Inventory)
 
 [← Back to index](../README.md)
 
 ## 1. Purpose
 
-The Inventory module keeps the **finished-goods stock** – what is in the store, in which warehouse and location, by item, size and batch – and records **every stock movement**. Stock is counted in **kilograms (kg)**. The number of sheets/slits is kept alongside for reference.
+The **FG Stock** module (called *Inventory* in earlier versions) keeps the **finished-goods stock** – what is in the store, in which warehouse and location, by item, size and batch – and records **every stock movement**. Stock is counted in **kilograms (kg)**. The number of sheets/slits is kept alongside for reference.
 
 Stock comes **in** only when a quality-approved Last Piece Inspection is **released to inventory** (see [Quality](quality.md#46-release-to-inventory-lpi-only)). Store staff then **dispatch**, **transfer**, **adjust** or **hold** it.
 
 ## 2. How to access
 
-Sidebar → **QUALITY & INVENTORY → Inventory**. Tabs: **Stock**, **Ledger**, **Transactions**, **Holds**.
+Sidebar → **QUALITY & FG STOCK → FG Stock**. Tabs: **Stock**, **Ledger**, **Transactions**, **Holds**.
 
 | Action | Permission |
 |---|---|
@@ -32,7 +32,7 @@ Sidebar → **QUALITY & INVENTORY → Inventory**. Tabs: **Stock**, **Ledger**, 
 | 3 | **Adjustment** | Stock Adjustment – correct stock up or down. |
 | 4 | **Hold** | Stock Hold – block a quantity from use. |
 
-**Cards:** **SKUs in Stock**, **Total Available Qty** (kg), **Total On Hold Qty** (kg).
+**Cards:** **SKUs in Stock** (number of items), **Total Available Qty (KG)**, **Total On Hold Qty (KG)**.
 
 **Stock Summary table** (one row per item + size):
 

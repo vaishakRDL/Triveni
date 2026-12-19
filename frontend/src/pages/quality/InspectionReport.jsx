@@ -158,8 +158,7 @@ function DetailCell({ label, value, secondary, valueSx }) {
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 500, fontSize: 11, mb: 0.25 }}
-        noWrap
+        sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 500, fontSize: 11, lineHeight: 1.3, mb: 0.25 }}
       >
         {label}
       </Typography>
@@ -851,7 +850,7 @@ export default function InspectionReport() {
             {/* Produced figures - a soft green panel, two columns split by an inset divider. */}
             <Box
               sx={(theme) => ({
-                flex: { lg: 1 },
+                flex: { lg: 1.25 },
                 display: 'grid',
                 gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                 alignItems: 'center',
@@ -880,13 +879,18 @@ export default function InspectionReport() {
                     ...(i > 0 && { borderLeft: `1px solid ${alpha(theme.palette.success.dark, 0.22)}` }),
                   })}
                 >
+                  {/* Label may wrap to two lines (never cut off with "..."); both labels reserve two
+                      lines so the two values stay level. */}
                   <Typography
-                    noWrap
                     sx={(theme) => ({
                       textTransform: 'uppercase',
                       fontSize: 11,
-                      fontWeight: 500,
+                      fontWeight: 600,
                       letterSpacing: 0.3,
+                      lineHeight: 1.3,
+                      minHeight: '2.6em',
+                      display: 'flex',
+                      alignItems: 'flex-end',
                       color: theme.palette.mode === 'dark' ? 'text.secondary' : alpha(theme.palette.grey[800], 0.85),
                     })}
                   >

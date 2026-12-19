@@ -44,9 +44,13 @@ Required permissions: *planning.view* and *planning.produce* (jobs), *downtime.l
 
 The line *LIVE · Shift A (08:00–18:00)* shows the shift currently running.
 
+**Between shifts** (or when no shift is set up for the current time) the cards stay visible and show **today's** figures so far. The line then reads, for example, *BETWEEN SHIFTS · TODAY SO FAR · NEXT: Shift B AT 20:00*, and Run Hours says *Running today*. The OEE panel shows *No shift is running right now* until the next shift starts.
+
+![Operator home between shifts](../images/op-home-between-shifts.png)
+
 | Card | Meaning |
 |---|---|
-| **RUN HOURS** | Time the machine has been running this shift. |
+| **RUN HOURS** | Time the machine has been running this shift (between shifts: today). |
 | **IDLE TIME** | Time with no work running (*No work assigned*). |
 | **DOWN TIME** | Downtime + setup time this shift. |
 | **DEVICE STATUS** | Running / Idle / Maintenance / Breakdown / Offline, and when it was last updated. |
@@ -77,15 +81,15 @@ The plan for today loads automatically. You can change **Date**, **Machine** or 
 
 | Column | Description |
 |---|---|
-| **Order** | The line's order number and its priority (**H**/**M**/**L**). |
+| **Order** | The line's own order number from the plan (e.g. `6311`) and its priority (**H**/**M**/**L**). |
 | **Customer** | Customer name. For division **TRD** the customer is shown as **Triveni**; for other divisions (e.g. SSD) the actual customer name is shown. |
 | **Div** | Division. |
 | **Item / Size** | Item code and `Thick × Width × Length`. |
 | **Schedule / Operator / Lot** | Planned date and shift, operator and lot number. *Carried from <date>* means the job is pending from an earlier day. *Produced <date>* shows when it was completed. |
 | **Qty** | Planned quantity (kg). |
-| **Production** ② | Status chip (**Running**, **Stopped**, **Completed**), a running timer, the action buttons and a progress bar (% of planned weight). |
-| **Produced Sheets / Slits** ③ | The produced count field and its ✓ Save button. |
-| **Produced Weight (kg)** | Calculated automatically after each save. |
+| **Production** ② | Status chip (**Running**, **Stopped**, **Completed**), a running timer, the action buttons and a progress bar (% of planned weight). The % is rounded **down**, so it shows *99%* until the job really reaches its Qty. Hover the bar to see e.g. *14,645.16 of 14,680 kg · 34.84 kg to go*. |
+| **Produced Sheets / Slits (Nos)** ③ | The produced count field and its ✓ Save button. |
+| **Produced Weight (KG)** | Calculated automatically after each save. |
 | **Coil Info** ④ | **Add** button, or the coil number (green) once entered – click to view/edit. |
 
 Completed jobs are shown faded. The job currently running is highlighted.
@@ -93,14 +97,16 @@ Completed jobs are shown faded. The job currently running is highlighted.
 ### 5.2 Running a job – step by step
 
 1. **Enter Coil Info** (required before Start): click **Add** in the *Coil Info* column ④.
-   - Type the **Coil No**, or tap the **QR** icon and scan the coil's QR code.
+   - Type the **Coil No**, or tap the **QR** icon and scan the coil's QR code. (The live camera scanner needs a secure connection – see [Troubleshooting](../troubleshooting/faq.md#operator-app) if it says *Camera access requires a secure connection (HTTPS)*.)
    - Click **Get Coil Info** to fetch **Grade**, **Coil Size** and **Coil Wt** from the external coil system. (Needs the line's division; if the lookup fails, type the details manually.)
    - Check/complete **Grade**, **Coil Size** (e.g. `2.0 x 1250` or just the width `1250`) and **Coil Wt** (kg).
-   - Click **Save**.
+   - Click **Save**. The coil is added to (or linked with) **coil stock** automatically – see [Coil Consumption](coil-consumption.md).
 2. **Start** ⑤ – click **Start** on the job. The status changes to **Running** and the timer starts.
-3. **Record production** – type the total produced count in **Produced Sheets / Slits** ③ and click the ✓ icon to save. (If the machine sends readings automatically, the field updates by itself; your own unsaved typing is never overwritten.)
+3. **Record production** – type the total produced count in **Produced Sheets / Slits (Nos)** ③ and click the ✓ icon to save. (If the machine sends readings automatically, the field updates by itself; your own unsaved typing is never overwritten.)
 4. **Pause** – click the red ■ **Stop** button to halt the job *without* completing it (status **Stopped**). Click ▶ **Resume** to continue the timer.
-5. **Completion** – the job becomes **Completed** automatically when the **produced weight reaches the planned Qty (kg)**. A completed job is locked: *Completed - cannot be changed*.
+5. **Completion** – the job becomes **Completed** automatically, and its timer stops, the moment the **produced weight reaches the planned Qty (kg)** (Produced Weight ≥ Qty).
+   - **Correcting a mistake after completion:** the Produced Sheets / Slits field stays editable. Type the correct count and click ✓ (*Save correction*; afterwards *Saved - you can still correct it*). The weight is recalculated; if it is now **below** Qty the job goes back to **Stopped** (timer frozen at its end time) and can be resumed; if it is still ≥ Qty the job stays Completed.
+   - Once the lot's Last Piece Inspection has been **released to FG stock**, the count can no longer be changed: *This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed*.
 6. **Reset** (circular arrow) – *discards this run and starts the timer over*: status goes back to Not Started and produced quantity to 0. Not possible on a completed job.
 
 ### 5.3 Rules
@@ -110,7 +116,8 @@ Completed jobs are shown faded. The job currently running is highlighted.
 | Coil Info must be entered before Start | *Add Coil Info before starting production* / *Add Coil Info and press Start first* |
 | Only one job can run on a machine at a time | *Another order is running on this machine* / *Order … is already running on this machine - complete it before starting another* |
 | Only a stopped job can be resumed | *Only a stopped order can be resumed* |
-| A completed job cannot be reset or changed | *This order has already been completed and cannot be reset* |
+| A completed job cannot be reset (its count can still be corrected) | *This order has already been completed and cannot be reset* |
+| The count cannot change after the lot is released to FG stock | *This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed* |
 | Coil lookup problems | *No coil info found for "…"*, *Coil lookup API timed out. Enter coil details manually.*, *Division is required to look up coil info. Enter coil details manually.* |
 
 ### 5.4 What happens next
@@ -118,6 +125,7 @@ Completed jobs are shown faded. The job currently running is highlighted.
 - Starting a job puts the line in the **Quality → Inspection** queue for a **First Piece Inspection (FPI)**.
 - Completing the job puts it in the queue for a **Last Piece Inspection (LPI)**.
 - The Dashboard shows the machine as **Running** while a job's timer runs.
+- Every saved count (and every machine reading) deducts the produced weight from the job's coil in **Coil Consumption**.
 
 ## 6. Downtime
 
@@ -152,7 +160,7 @@ After submission the checklist is **Locked** and shows the submitted values with
 
 The page shows:
 
-- **Produced Sheets / Slits** – total **Produced**, **Target** and **% Complete** for the shift, and a table of each order (**Order No**, **Item**, **Qty**, **Produced Sheets / Slits**).
+- **Produced Sheets / Slits (Nos)** – total **Produced**, **Target** and **% Complete** for the shift, and a table of each order (**Order No**, **Item**, **Qty**, **Produced Sheets / Slits (Nos)**).
 - **Downtime** – number of **Events**, **Total Down** time and a table of each event (**Reason**, **Started**, **Ended**, **Duration**). Ongoing downtime is marked **Ongoing**.
 
 ## 9. Settings (device machine) – Administrator only

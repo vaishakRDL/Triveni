@@ -23,13 +23,14 @@ In the office application this screen is **for viewing and monitoring**. Lines a
 | – | **Machine** | One machine (shown by its code) or *All machines*. |
 | – | **Shift** | One shift or *All shifts*. |
 | 2 | **Load** | Loads the plan for the chosen Date / Machine / Shift. Changing a dropdown does not reload until you click **Load**. |
+| 3, 4 | **Produced Sheets / Slits (Nos)**, **Produced Weight (KG)** | Live production of each line (scroll the table to the right on smaller screens). |
 | – | **Search** (right) | Filters the loaded lines by order, item, customer, machine, operator, lot or coil. |
 
 ## 4. Columns
 
 | Column | Description |
 |---|---|
-| **Order No** | The line's order number from the source plan (e.g. `6261`). |
+| **Order No** | The line's **own** order number from the source plan (e.g. `6300`). If a line has none, the main order number (ORD-…) is shown. Search matches either. |
 | **Machine** | Machine code. |
 | **Priority** | **H** (red), **M** (amber), **L** (blue). |
 | **Item / Customer** | Item code (blue) and customer name. |
@@ -39,8 +40,8 @@ In the office application this screen is **for viewing and monitoring**. Lines a
 | **Operator** | Operator from the plan. |
 | **Lot / Coil** | Lot number, and the coil number once the operator has entered Coil Info. |
 | **Qty (kg)** | Planned quantity. |
-| **Produced Sheets / Slits** | Pieces produced so far. |
-| **Produced Weight (kg)** | Weight produced so far with a progress bar against Qty. `—` when it can't be calculated yet (e.g. a slitting line with no Coil Info). |
+| **Produced Sheets / Slits (Nos)** | Pieces produced so far. |
+| **Produced Weight (KG)** | Weight produced so far with a progress bar against Qty. `—` when it can't be calculated yet (e.g. a slitting line with no Coil Info). |
 | **Status** | **Not Started**, **Running**, **Stopped**, **Completed** (with the produced date). |
 
 Use **Rows per page** and the arrows at the bottom to page through the lines.
@@ -62,7 +63,7 @@ Use **Rows per page** and the arrows at the bottom to page through the lines.
 | **Not Started** | The line has not been started in the operator app. |
 | **Running** | The operator pressed **Start** (or **Resume**); the timer is running. |
 | **Stopped** | The operator pressed **Stop** – production paused, not complete. |
-| **Completed** | The produced weight reached the planned Qty (kg). The line is locked. |
+| **Completed** | The produced weight reached the planned Qty (kg). The operator can still correct the produced count (until the lot is released to FG stock); if the corrected weight falls below Qty the line goes back to **Stopped**. |
 | **Carried forward** | Planned on an earlier date but not yet completed. |
 
 ## 7. Common questions

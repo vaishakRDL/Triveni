@@ -34,7 +34,7 @@ You also need a **user account** (email address + password). Accounts are create
 1. Open the office application address in your browser.
 2. Enter your **Email** and **Password**.
 3. Click **Sign In**.
-4. You are taken to the first module your role is allowed to see – normally the **Dashboard**. (If your role has no dashboard access, you land on Production Plans, Machine Planning, Masters, Configuration or Users, in that order of preference.)
+4. You are taken to the first module your role is allowed to see – normally the **Dashboard**. (If your role has no dashboard access, you land on Production Plans, Machine Planning, Masters, Configuration, Reports, Coil Consumption or Users, in that order of preference.)
 
 **Messages you might see**
 
@@ -72,7 +72,7 @@ After signing in you see the main layout. Every module uses the same frame.
 | Area | Description |
 |---|---|
 | **Header (top bar)** | Shows *Triveni Steel \| <current page>*, the *System Online* indicator, the current time, and your name and role. Click your avatar (initials) to open the user menu. |
-| **Sidebar (left)** | The main menu, grouped into **OPERATIONS**, **QUALITY & INVENTORY** and **ADMINISTRATION**. The small arrow at the top collapses the sidebar to icons only, giving more room to the page. On a phone-sized screen the sidebar is hidden and opened with the menu (☰) button. |
+| **Sidebar (left)** | The main menu, grouped into **OPERATIONS**, **QUALITY & FG STOCK**, **ANALYTICS** and **ADMINISTRATION**. The small arrow at the top collapses the sidebar to icons only, giving more room to the page. On a phone-sized screen the sidebar is hidden and opened with the menu (☰) button. |
 | **Page area** | The selected module. |
 | **Footer** | Copyright line, *System Operational* status and the application version. |
 
@@ -83,8 +83,10 @@ After signing in you see the main layout. Every module uses the same frame.
 | OPERATIONS | **Dashboard** | Production Floor – live machine status | dashboard.view |
 | | **Production Plans** | Production Orders list and Upload | production_plan.view |
 | | **Machine Planning** | Plan by date / machine / shift | planning.view |
-| QUALITY & INVENTORY | **Quality** | Inspection queue, Observations, All Inspections, CAPA | quality.view |
-| | **Inventory** | Stock, Ledger, Transactions, Holds | inventory.view |
+| QUALITY & FG STOCK | **Quality** | Inspection queue, Observations, All Inspections, CAPA | quality.view |
+| | **FG Stock** | Finished-goods Stock, Ledger, Transactions, Holds (formerly called *Inventory*) | inventory.view |
+| ANALYTICS | **Reports** | Production Report and Machine Run Time & Downtime report | report.view |
+| | **Coil Consumption** | Raw-material coil stock, consumption and FG traceability | coil.view |
 | ADMINISTRATION | **Users** | User accounts (and Roles & Permissions) | user.manage |
 | | **Masters** | Customers, Items, Machines, mappings, inspection plans, report templates | master_data.view |
 | | **Configuration** | Shifts, downtime reasons, checklists, defects, warehouses, system | downtime.view |
@@ -114,14 +116,18 @@ These controls behave the same way throughout the application:
 | Control | How it works |
 |---|---|
 | **Search box** | Filters the list as you type (some lists wait a moment after you stop typing). |
-| **Filter dropdowns / date fields** | Narrow the list. Some filters apply immediately; a few screens (Machine Planning) need the **Load** button. |
+| **Filter dropdowns / date fields** | Narrow the list. Some filters apply immediately; a few screens need a button: **Load** on Machine Planning, **View** on Reports and Coil Consumption. Clicking View again with the same filters reloads the latest figures. |
 | **Clickable summary cards** | On several pages (e.g. Production Orders, Observations) the coloured cards at the top act as quick filters – click one to show only those records. |
 | **Tables** | Scroll inside the table; the header row stays visible. Use **Rows per page** and the ◀ ▶ arrows at the bottom to page through long lists. Click a sortable column header to sort. |
 | **Status badges** | Coloured labels: green = good/complete, amber = needs attention, red = problem, grey/blue = neutral/in progress. |
 | **Icon buttons** | Hover over an icon to see its name (e.g. *Edit*, *Delete*, *Deactivate*, *View order*). |
 | **Dialogs (pop-ups)** | Forms open in a dialog. Required fields are marked with `*`. The main button stays disabled until the required fields are filled. |
 
-## 7. Operator application – signing in
+## 7. Triveni AI Assistant
+
+The round ✦ button at the bottom-right of every page opens the **Triveni AI Assistant**. Type a question in plain English (or tap one of the suggested questions, grouped by Machines, Downtime, Planning, Production, Quality, Inventory, Reports and *About this app*) and it answers from the live plant data your role is allowed to see – for example *Which machines are running?*. Press **Enter** to send, **Shift + Enter** for a new line. The 💡 button shows or hides the suggestions, and the **Clear** button starts a new conversation. On the Dashboard it greets you once per session.
+
+## 8. Operator application – signing in
 
 The operator application has its own login page (Email and Password) at the `/Operator` address. It is meant to stay signed in on the machine tablet for the whole shift. See the [Operator App guide](modules/operator-app.md).
 
