@@ -77,9 +77,12 @@ If something needed is missing (dimensions, or Coil Info on a slitting line) the
 | **Quality Inspection Report** | Quality → open an inspection → **PDF** | PDF | Click **PDF** in the report header. Layout from the machine's Report Template. |
 | **Quality Inspection Report (data)** | Quality → open an inspection → **Excel** | Excel | Click **Excel** in the report header. |
 | **Report template preview** | Masters → Report Templates → **Preview PDF** | PDF | Shows how a template will look. |
-| **Inventory Ledger** | Inventory → Ledger → **Export to Excel** | Excel | Enter Item Code (and optional size, batch, dates), then export. Includes In/Out/Balance (kg) and Sheets/Slits. |
+| **FG Stock Ledger** | FG Stock → Ledger → **Export to Excel** | Excel | Enter Item Code (and optional size, batch, dates), then export. Includes In/Out/Balance (kg) and Sheets/Slits. |
 | **Import Error Report** | Production Plans → Upload → Validation Summary → **Download Error Report** | Excel | Lists every invalid row with column and error. |
 | **Production plan template** | Production Plans → Upload → **Download Template** | Excel | Blank workbook in the expected layout. |
+| **Production Report** | Reports → Production Report → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Planned vs produced, achievement, shortfall, efficiency – shift-wise, daily or weekly; machine drill-down. See [Reports](../modules/reports.md). |
+| **Machine Run Time & Downtime** | Reports → Machine Run Time & Downtime → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Run, idle, downtime, setup, utilization, downtime reasons; machine drill-down. |
+| **Coil Consumption & Tracking** | Coil Consumption → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Coil-wise opening, consumed, remaining, utilization, status; per-coil FG traceability and stock ledger. See [Coil Consumption](../modules/coil-consumption.md). |
 | **Machine analytics** | Dashboard → click a machine | On screen | Production and downtime trends (Today / Weekly / Monthly), shift performance, reliability. |
 | **Shift activity** | Operator app → Operator Log | On screen | Produced vs target and downtime events per machine, date and shift. |
 
@@ -91,8 +94,10 @@ If something needed is missing (dimensions, or Coil Info on a slitting line) the
 | Machine Planning | Date, Machine, Shift, text search |
 | Quality → All Inspections | Stage, Status, Released, From/To date, Item code, Customer |
 | Quality → Observations | Status, Severity, Item Code |
-| Inventory → Ledger | Item Code (required), Thick/Width/Length, Batch/Lot, From/To |
-| Inventory → Transactions | Type, Item Code, From/To |
-| Inventory → Holds | Status |
+| FG Stock → Ledger | Item Code (required), Thick/Width/Length, Batch/Lot, From/To |
+| FG Stock → Transactions | Type, Item Code, From/To |
+| FG Stock → Holds | Status |
+| Reports | Range / From–To, Shift-wise / Daily / Weekly, Machines, Shifts (**View** to apply) |
+| Coil Consumption | Date range, Coil No, Grade, Production Order, Machines, Shifts (**View** to apply); search and column sorting on the table |
 
-> There is no separate "Reports" menu in this version. The items above are all the report outputs the application provides.
+> For management reporting use the **Reports** menu (see [Reports](../modules/reports.md)) and **Coil Consumption** (see [Coil Consumption](../modules/coil-consumption.md)).

@@ -15,14 +15,14 @@ The application was checked for the workflows commonly found in ERP/MES systems:
 | Production Management (start/stop, produced qty, completion) | ✅ Yes | Operator app |
 | Machine Monitoring (live status, OEE, downtime) | ✅ Yes | Dashboard, Operator app |
 | Quality Inspection (FPI, LPI, decisions, CAPA, observations) | ✅ Yes | Quality |
-| Inventory Management (finished goods) | ✅ Yes | Inventory |
-| Dispatch Management | ✅ Basic – stock dispatch with reference number | Inventory → Dispatch |
+| Inventory Management (finished goods) | ✅ Yes | FG Stock |
+| Dispatch Management | ✅ Basic – stock dispatch with reference number | FG Stock → Dispatch |
 | Machine Checklists | ✅ Yes | Configuration, Operator app |
-| Reports and Analytics | ✅ Dashboard analytics, inspection PDF/Excel, ledger Excel, import error report | See [Dashboard & Reports](../reports/dashboard-and-reports.md) |
+| Reports and Analytics | ✅ **Reports** module (Production Report, Machine Run Time & Downtime), Dashboard analytics, inspection PDF/Excel, ledger Excel, import error report | [Reports](../modules/reports.md), [Dashboard & Reports](../reports/dashboard-and-reports.md) |
 | BOM Management | ❌ Not available | – |
 | Material Requirements Planning (MRP) | ❌ Not available | – |
 | Job Card Generation | ❌ Not available as a separate document (the operator app's job list serves this purpose) | – |
-| Raw-material (coil) inventory | ❌ Not available – coil details are captured per job as Coil Info only | – |
+| Raw-material (coil) stock, consumption & FG traceability | ✅ Yes – built automatically from Coil Info; live consumption | [Coil Consumption](../modules/coil-consumption.md) |
 | Manual re-assignment of lines to machines | ❌ No screen in this version | – |
 
 ---
@@ -75,11 +75,12 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 *Operator app → Machine Planning* ([details](../modules/operator-app.md#5-machine-planning-job-list))
 
-1. **Coil Info → Add** – coil no (type, scan QR or **Get Coil Info**), grade, coil size, coil weight → **Save**.
+1. **Coil Info → Add** – coil no (type, scan QR or **Get Coil Info**), grade, coil size, coil weight → **Save**. A new coil number creates a coil stock record (opening stock = Coil Wt); a known one is linked to its existing record.
 2. **Start**. The Dashboard shows the machine as **Running**; the line appears in the Quality queue for **FPI**.
-3. Record **Produced Sheets / Slits** and save (or readings arrive automatically).
+3. Record **Produced Sheets / Slits (Nos)** and save (or readings arrive automatically). Each save deducts the produced weight from the coil.
 4. Use **Stop / Resume** for pauses; report stoppages with **Downtime** (see Workflow 3).
-5. When the produced weight reaches the planned quantity, the line becomes **Completed** and moves to the Quality queue for **LPI**.
+5. When the produced weight reaches the planned quantity (Produced Weight ≥ Qty), the line becomes **Completed**, its timer stops, and it moves to the Quality queue for **LPI**.
+6. A wrong count can still be corrected on a completed line (until the lot is released to FG stock); the job returns to **Stopped** if the corrected weight is below Qty.
 
 ### Step 4 – First Piece Inspection (Quality Engineer)
 
@@ -105,7 +106,7 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 ### Step 7 – Store operations (Store / Inventory staff)
 
-*Inventory → Stock* ([details](../modules/inventory.md))
+*FG Stock → Stock* ([details](../modules/inventory.md))
 
 - **Dispatch** to the customer with the invoice / dispatch order number.
 - **Transfer** between locations, **Adjustment** for corrections, **Hold** / **Release** for blocked stock.
@@ -159,8 +160,30 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 ## Workflow 8 – Stock hold for a suspected issue
 
-1. **Store / Quality:** Inventory → Stock → **Hold** → item, size, batch, location, quantity, **Reason** → save. The quantity moves to *On Hold*.
-2. After investigation: Inventory → **Holds** → **Release** → Remarks → confirm. The quantity returns to Available.
+1. **Store / Quality:** FG Stock → Stock → **Hold** → item, size, batch, location, quantity, **Reason** → save. The quantity moves to *On Hold*.
+2. After investigation: FG Stock → **Holds** → **Release** → Remarks → confirm. The quantity returns to Available.
+
+---
+
+## Workflow 9 – Coil consumption and traceability
+
+*Operator app → Coil Info; office → Coil Consumption* ([details](../modules/coil-consumption.md))
+
+1. **Operator:** enters **Coil Info** on a job. A new Coil No creates a coil with its **Coil Wt** as opening stock; an existing Coil No re-uses the coil.
+2. **Operator / machine:** as production is saved, the produced weight is deducted from the coil (one or many lines can share a coil). Corrections book the difference; a reset gives the weight back.
+3. **Planner / manager:** opens **ANALYTICS → Coil Consumption**, sets filters and clicks **View** to see opening, consumed, remaining and utilization per coil.
+4. Clicks a coil to see its **FG traceability** – the items, orders, customers, machines and shifts produced from it, and whether the lot reached FG stock – and its **stock ledger**.
+5. **If a coil is Over-consumed:** check the Coil Wt entered on the shop floor; if material was really added, book it with **Add stock** (weight + reason).
+
+## Workflow 10 – Production and machine performance review
+
+*Office → Reports* ([details](../modules/reports.md))
+
+1. Open **ANALYTICS → Reports**, choose **Production Report**, a range and **Shift-wise / Daily / Weekly**, then **View**.
+2. Read Target Achievement and Shortfall, and the highlight cards (trend, lowest machine, largest shortfall).
+3. Click the weakest machine to drill down into its periods, downtime events and lines produced.
+4. Switch to **Machine Run Time & Downtime** to see whether the shortfall came from downtime (which reasons), idle time or setup.
+5. Export **Excel** or **PDF** for the production meeting.
 
 ---
 
@@ -170,6 +193,8 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 |---|---|---|
 | Production Orders | Machines, Customers, Items, Shifts | Machine Planning, Operator app, Dashboard |
 | Operator app | Production Orders, Downtime Reasons, Checklist Templates, Coil Lookup API | Dashboard, Machine Planning, Quality queue |
-| Quality | Operator app (start/complete), Inspection Plans, Defect Catalog, Report Templates | Inventory (release), Dashboard (Quality factor) |
-| Inventory | Quality release, Warehouses, Items | Ledger, Transactions |
+| Quality | Operator app (start/complete), Inspection Plans, Defect Catalog, Report Templates | FG Stock (release), Dashboard (Quality factor) |
+| FG Stock | Quality release, Warehouses, Items | Ledger, Transactions |
 | Dashboard | Machines, Shifts, production, downtime, quality | – |
+| Reports | Machine Planning (planned), Operator app (produced, run time), Downtime, Shifts, Machines | Excel / PDF |
+| Coil Consumption | Operator app (Coil Info, produced qty), Items, Machines, Quality release | Excel / PDF, coil traceability |

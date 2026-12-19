@@ -11,7 +11,9 @@ This single document combines every guide in this folder. The same content is al
 - Machine Planning (from `modules/machine-planning.md`)
 - Operator App (Shop Floor) (from `modules/operator-app.md`)
 - Quality (from `modules/quality.md`)
-- Inventory (Finished Goods) (from `modules/inventory.md`)
+- FG Stock (Finished Goods Inventory) (from `modules/inventory.md`)
+- Reports – Production & Machine Performance (from `modules/reports.md`)
+- Coil Consumption & Tracking (from `modules/coil-consumption.md`)
 - Masters (from `modules/masters.md`)
 - Configuration (from `modules/configuration.md`)
 - Users and Roles & Permissions (from `modules/users-and-roles.md`)
@@ -59,7 +61,9 @@ The system has two web applications that share the same data:
 | **Shop floor (Operator app)** | Start, Stop, Resume and Reset a job; record Produced Sheets/Slits; enter Coil Info (manually, by QR scan or by lookup); log downtime with a reason; complete machine checklists; review the shift's activity |
 | **Dashboard** | Live status of every machine (Running / Idle / Down), produced vs target in kg, runtime, downtime, availability, performance and OEE; drill-down page per machine with trends, shift performance and reliability (MTBF/MTTR) |
 | **Quality** | Inspection queue (First Piece and Last Piece), inspection reports with measured parameters, defects, attachments, decisions (Approve, Approve with Deviation, Partially Accept, Rework, Reject, Hold), PDF/Excel reports, quality observations, CAPA tracking |
-| **Inventory** | Finished-goods stock by item, size, batch and location (kg); automatic receipt on Release to Inventory; Dispatch, Transfer, Adjustment, Hold and Release Hold; transaction list; item ledger with running balance and Excel export |
+| **FG Stock** (finished-goods inventory) | Finished-goods stock by item, size, batch and location (kg); automatic receipt on Release to Inventory; Dispatch, Transfer, Adjustment, Hold and Release Hold; transaction list; item ledger with running balance and Excel export |
+| **Reports** | Production Report (planned vs produced, achievement, shortfall, efficiency) and Machine Run Time & Downtime report (run, idle, downtime, setup, utilization, downtime reasons) – shift-wise, daily or weekly, with charts, machine drill-down and Excel/PDF export |
+| **Coil Consumption** | Raw-material coil stock built automatically from the operator's Coil Info; live deduction of produced weight; opening / consumed / remaining / utilization per coil; FG traceability (which items, orders and customers each coil went into); stock ledger; Add stock; Excel/PDF |
 | **Masters & Configuration** | Customers, Items (with Thick/Width/Length), Machines, Customer-Item mapping, Inspection Plans, Report Templates, Shifts, Downtime Reasons, Checklist Templates, Defect Catalog, Warehouses & Locations, System data source |
 | **Administration** | Users, roles and fine-grained permissions |
 
@@ -70,25 +74,36 @@ The system has two web applications that share the same data:
  │ 1. Import plan   │ →  │ 2. Machine Planning│ →  │ 3. Production on the  │
  │ (Excel or API)   │    │ (date/shift/machine)│    │ shop floor (Operator) │
  └──────────────────┘    └────────────────────┘    └───────────────────────┘
-                                                              │
-                         ┌────────────────────┐               ▼
-                         │ 5. Release to      │ ←  ┌───────────────────────┐
-                         │ Inventory (kg)     │    │ 4. Quality: FPI → LPI │
-                         └────────────────────┘    └───────────────────────┘
+                                                      │              │
+                                                      │              ▼
+                                                      │   ┌───────────────────────┐
+                                                      │   │ Coil stock: produced  │
+                                                      │   │ kg deducted live      │
+                                                      ▼   └───────────────────────┘
+                         ┌────────────────────┐   ┌───────────────────────┐
+                         │ 5. Release to      │ ← │ 4. Quality: FPI → LPI │
+                         │ FG Stock (kg)      │   └───────────────────────┘
+                         └────────────────────┘
                                    │
                                    ▼
                          ┌────────────────────────────────────────────┐
-                         │ 6. Store: Dispatch / Transfer / Adjust /   │
+                         │ 6. FG Stock: Dispatch / Transfer / Adjust /│
                          │ Hold — every movement in the Ledger        │
+                         └────────────────────────────────────────────┘
+                                   │
+                                   ▼
+                         ┌────────────────────────────────────────────┐
+                         │ 7. Reports & Coil Consumption (analysis)   │
                          └────────────────────────────────────────────┘
 ```
 
 1. **Import the plan.** A planner uploads the day's machine-wise process plan (Excel) or fetches it from the external Production Plan API. Every row is validated (machine, customer and item must exist in the masters). The planner picks the rows, a Schedule Date and Shift, and imports them. The system creates a **Production Order** with a generated **Order No**, and each row becomes a **line item** scheduled on a machine.
 2. **Machine Planning.** Anyone with access can see what is planned on each machine for a date and shift.
-3. **Production.** At the machine, the operator opens the plan, enters **Coil Info**, presses **Start**, records the **Produced Sheets / Slits** (or the machine sends readings automatically), and logs any **downtime**. A line is **Completed** automatically when its produced weight reaches the planned quantity.
+3. **Production.** At the machine, the operator opens the plan, enters **Coil Info**, presses **Start**, records the **Produced Sheets / Slits** (or the machine sends readings automatically), and logs any **downtime**. A line is **Completed** automatically when its produced weight reaches the planned quantity. The coil entered becomes part of **coil stock**, and every kg produced is deducted from it live (see [Coil Consumption](modules/coil-consumption.md)).
 4. **Quality.** As soon as a line starts, it appears in the Quality queue for a **First Piece Inspection (FPI)**. When the line is completed, it needs a **Last Piece Inspection (LPI)**. The inspector records measurements and a decision.
-5. **Release to Inventory.** An approved (or partially accepted) LPI is released to the **Finished Goods** store. The accepted quantity is converted to **kg** and added to stock.
-6. **Store operations.** The store dispatches, transfers, adjusts or holds stock. Every movement appears in **Transactions** and in the item **Ledger** with a running balance.
+5. **Release to FG Stock.** With the **Release to Inventory** button, an approved (or partially accepted) LPI is released to the **Finished Goods** store. The accepted quantity is converted to **kg** and added to stock.
+6. **Store operations.** The store dispatches, transfers, adjusts or holds stock in **FG Stock**. Every movement appears in **Transactions** and in the item **Ledger** with a running balance.
+7. **Analysis.** Management reviews output, achievement, machine utilization and downtime in **Reports**, and coil usage and traceability in **Coil Consumption**.
 
 The [End-to-End Workflows](workflows/end-to-end-workflows.md) guide walks through each step in detail.
 
@@ -102,6 +117,7 @@ The [End-to-End Workflows](workflows/end-to-end-workflows.md) guide walks throug
 | **Quality Engineer** | Performs FPI/LPI inspections, records decisions, raises observations, manages CAPA, releases approved material to inventory, maintains stock movements | Quality Engineer |
 | **Store / Inventory staff** | Dispatch, transfer, adjust, hold and release stock (needs a role with *inventory.manage*) | Quality Engineer, Administrator, or a custom role |
 | **Viewer** | Read-only access to the dashboard, orders, planning and stock | Viewer |
+| **Management / Planning engineer** | Reviews the Reports and Coil Consumption (needs *report.view* / *coil.view* – Administrator by default, can be added to any role) | Administrator, or a role given those permissions |
 | **Administrator** | Users, roles, master data, configuration; full access to all modules | Administrator |
 | **Super Administrator** | Everything an Administrator can do, plus **Configuration → System** (production data source) | Super Administrator |
 
@@ -121,6 +137,11 @@ See [Roles & Permissions](user-roles/roles-and-permissions.md) for the exact per
 | **FPI / LPI** | First Piece Inspection (when production starts) / Last Piece Inspection (when the line is completed). |
 | **CAPA** | Corrective and Preventive Action, recorded with a quality decision. |
 | **OEE** | Overall Equipment Effectiveness = Availability × Performance × Quality. |
+| **Coil / Coil stock** | A raw-material coil identified by its **Coil No**. Its first entered **Coil Wt** is its opening stock; produced weight is deducted from it. |
+| **Over-consumed** | A coil from which more weight was produced than it had in stock (the excess is recorded as a *shortage*). |
+| **Achievement %** | Produced ÷ Planned (kg) in Reports. |
+| **Utilization %** | Machines: run time ÷ available shift time. Coils: consumed ÷ (opening + additional stock). |
+| **Nos** | Number of pieces (sheets / slits). Quantities in **KG** are weights. |
 | **Carried forward** | A line that was not finished on its planned date and still shows on later dates until it is done. |
 
 ---
@@ -159,7 +180,7 @@ You also need a **user account** (email address + password). Accounts are create
 1. Open the office application address in your browser.
 2. Enter your **Email** and **Password**.
 3. Click **Sign In**.
-4. You are taken to the first module your role is allowed to see – normally the **Dashboard**. (If your role has no dashboard access, you land on Production Plans, Machine Planning, Masters, Configuration or Users, in that order of preference.)
+4. You are taken to the first module your role is allowed to see – normally the **Dashboard**. (If your role has no dashboard access, you land on Production Plans, Machine Planning, Masters, Configuration, Reports, Coil Consumption or Users, in that order of preference.)
 
 **Messages you might see**
 
@@ -197,7 +218,7 @@ After signing in you see the main layout. Every module uses the same frame.
 | Area | Description |
 |---|---|
 | **Header (top bar)** | Shows *Triveni Steel \| <current page>*, the *System Online* indicator, the current time, and your name and role. Click your avatar (initials) to open the user menu. |
-| **Sidebar (left)** | The main menu, grouped into **OPERATIONS**, **QUALITY & INVENTORY** and **ADMINISTRATION**. The small arrow at the top collapses the sidebar to icons only, giving more room to the page. On a phone-sized screen the sidebar is hidden and opened with the menu (☰) button. |
+| **Sidebar (left)** | The main menu, grouped into **OPERATIONS**, **QUALITY & FG STOCK**, **ANALYTICS** and **ADMINISTRATION**. The small arrow at the top collapses the sidebar to icons only, giving more room to the page. On a phone-sized screen the sidebar is hidden and opened with the menu (☰) button. |
 | **Page area** | The selected module. |
 | **Footer** | Copyright line, *System Operational* status and the application version. |
 
@@ -208,8 +229,10 @@ After signing in you see the main layout. Every module uses the same frame.
 | OPERATIONS | **Dashboard** | Production Floor – live machine status | dashboard.view |
 | | **Production Plans** | Production Orders list and Upload | production_plan.view |
 | | **Machine Planning** | Plan by date / machine / shift | planning.view |
-| QUALITY & INVENTORY | **Quality** | Inspection queue, Observations, All Inspections, CAPA | quality.view |
-| | **Inventory** | Stock, Ledger, Transactions, Holds | inventory.view |
+| QUALITY & FG STOCK | **Quality** | Inspection queue, Observations, All Inspections, CAPA | quality.view |
+| | **FG Stock** | Finished-goods Stock, Ledger, Transactions, Holds (formerly called *Inventory*) | inventory.view |
+| ANALYTICS | **Reports** | Production Report and Machine Run Time & Downtime report | report.view |
+| | **Coil Consumption** | Raw-material coil stock, consumption and FG traceability | coil.view |
 | ADMINISTRATION | **Users** | User accounts (and Roles & Permissions) | user.manage |
 | | **Masters** | Customers, Items, Machines, mappings, inspection plans, report templates | master_data.view |
 | | **Configuration** | Shifts, downtime reasons, checklists, defects, warehouses, system | downtime.view |
@@ -239,14 +262,18 @@ These controls behave the same way throughout the application:
 | Control | How it works |
 |---|---|
 | **Search box** | Filters the list as you type (some lists wait a moment after you stop typing). |
-| **Filter dropdowns / date fields** | Narrow the list. Some filters apply immediately; a few screens (Machine Planning) need the **Load** button. |
+| **Filter dropdowns / date fields** | Narrow the list. Some filters apply immediately; a few screens need a button: **Load** on Machine Planning, **View** on Reports and Coil Consumption. Clicking View again with the same filters reloads the latest figures. |
 | **Clickable summary cards** | On several pages (e.g. Production Orders, Observations) the coloured cards at the top act as quick filters – click one to show only those records. |
 | **Tables** | Scroll inside the table; the header row stays visible. Use **Rows per page** and the ◀ ▶ arrows at the bottom to page through long lists. Click a sortable column header to sort. |
 | **Status badges** | Coloured labels: green = good/complete, amber = needs attention, red = problem, grey/blue = neutral/in progress. |
 | **Icon buttons** | Hover over an icon to see its name (e.g. *Edit*, *Delete*, *Deactivate*, *View order*). |
 | **Dialogs (pop-ups)** | Forms open in a dialog. Required fields are marked with `*`. The main button stays disabled until the required fields are filled. |
 
-## 7. Operator application – signing in
+## 7. Triveni AI Assistant
+
+The round ✦ button at the bottom-right of every page opens the **Triveni AI Assistant**. Type a question in plain English (or tap one of the suggested questions, grouped by Machines, Downtime, Planning, Production, Quality, Inventory, Reports and *About this app*) and it answers from the live plant data your role is allowed to see – for example *Which machines are running?*. Press **Enter** to send, **Shift + Enter** for a new line. The 💡 button shows or hides the suggestions, and the **Clear** button starts a new conversation. On the Dashboard it greets you once per session.
+
+## 8. Operator application – signing in
 
 The operator application has its own login page (Email and Password) at the `/Operator` address. It is meant to stay signed in on the machine tablet for the whole shift. See the [Operator App guide](modules/operator-app.md).
 
@@ -295,7 +322,7 @@ Each active machine has a card (marker 6 shows one):
 | **Status badge** (top-right) | **Running** (green), **Idle** (grey), **Down** (red), **Maintenance** (amber), **Breakdown** (red) or **Offline** (grey). *Maintenance/Breakdown/Offline* come from the machine's status in the Machine master. |
 | Downtime reason (red tag) | Shown while the machine is down, e.g. *Material Shortage*, *Machine Breakdown*. Hover to see the start time. |
 | **OEE ring** | The machine's OEE % for the current shift (— when not available). |
-| **Produced / Target (kg)** | Weight produced so far vs. the planned quantity for the current shift. **— ** means no target is scheduled. When a target exists, a *+X% / –X% vs target* indicator appears. |
+| **Produced / Target (kg)** | The produced weight in large type (e.g. **13,541 kg**), with *of 34,260 kg target* underneath – the planned quantity for the current shift (*no target* when nothing is scheduled). A *+X% / –X% vs target* indicator follows. |
 | **Runtime** | Time spent actually running today (from Start/Resume to Stop/Complete). |
 | **Downtime** | Downtime logged today. |
 | **Availability** / **Performance** | The two OEE factors for the current shift. |
@@ -317,10 +344,10 @@ Opened by clicking a machine card. Use the **←** arrow (top-left) to return to
 |---|---|
 | **OEE** | OEE for this shift. |
 | **Availability** | Running time ÷ planned production time. |
-| **Performance** | Actual production rate ÷ the machine's ideal rate (from Machine master), capped at 100%. |
+| **Performance** | Actual production rate ÷ the machine's ideal **Production Rate** (Masters → Machines), capped at 100%. If no Production Rate is set, Performance – and therefore OEE – shows 0%. |
 | **Quality** | Accepted ÷ (accepted + rejected) quantity from this shift's inspections (100% when nothing has been inspected). |
 | **Machine Status** | Running / Idle / Maintenance / Breakdown / Offline. |
-| **Shift Production** | Produced vs target for the current shift. |
+| **Shift Production** | Produced weight (kg) for the current shift, with *of <target> kg · <n>%* underneath. |
 | **Today's Downtime** | Total downtime today. |
 
 The small coloured dot on each tile shows whether the value is healthy (green) or needs attention (red).
@@ -329,12 +356,12 @@ The small coloured dot on each tile shows whether the value is healthy (green) o
 
 | Section | What it shows |
 |---|---|
-| **Live Production** | Produced Quantity, Target Quantity, Remaining Quantity, Production Efficiency, Current Rate (per hour) and Est. Completion for the job running now. |
+| **Live Production** | For the current shift, all in **kg**: Produced Quantity (with the sheets / slits count in Nos underneath), Target Quantity, Remaining Quantity, Production Efficiency (produced kg ÷ target kg), Current Rate (**kg/hr**) and Est. Completion. |
 | **Runtime Analytics** | How the elapsed shift time split into **Running**, **Idle**, **Downtime** and **Setup** (changeover). |
 | **OEE Dashboard** | OEE ring with Availability, Performance and Quality bars, plus Good and Reject counts. |
-| **Production Trend** | Produced vs target over time. Switch between **Today**, **Weekly** and **Monthly**. |
+| **Production Trend** | **Produced (kg)** vs **Target (kg)** over time. **Today**: per hour, the target being the kg per hour needed to meet the current shift's plan; **Weekly / Monthly**: per day. |
 | **Downtime Trends** | Total downtime, number of events, longest event, availability and trend for **Today / Weekly / Monthly**. |
-| **Shift Performance** | One card per shift (the current one is marked **Current**): Produced / Target, Efficiency, Runtime, Downtime. |
+| **Shift Performance** | One card per shift (the current one is marked **Current**): **Produced / Target (kg)** with a progress bar and the sheets / slits count (Nos), then Efficiency, Runtime and Downtime. |
 | **Reliability & Utilization** | **Machine Utilization** (running ÷ elapsed today), **MTBF** (mean time between failures, last 14 days) and **MTTR** (mean time to repair, with number of failures). |
 
 A section that has no data for the period shows a message such as *No production recorded in this period yet.*
@@ -354,7 +381,8 @@ A section that has no data for the period shows a message such as *No production
 |---|---|
 | A machine is producing but shows **Idle**. | The operator has not pressed **Start** (or pressed **Stop**) in the operator app. Status follows the job timer, not the machine's power. |
 | **Produced / Target** shows `—` for target. | No line is scheduled for this machine in the current shift. |
-| OEE shows `—`. | The machine is not in a shift right now, or there is no data yet for the shift. |
+| OEE shows `—`. | The machine is not in a shift right now (e.g. a gap between shifts), or there is no data yet for the shift. |
+| OEE and Performance show **0%** although the machine produced. | The machine has no **Production Rate** in Masters → Machines. Enter its rated sheets per hour. |
 | A machine is missing from the dashboard. | Only *active* machines are shown. Check the machine in **Masters → Machines**. |
 
 ## 7. Dependencies
@@ -586,13 +614,14 @@ In the office application this screen is **for viewing and monitoring**. Lines a
 | – | **Machine** | One machine (shown by its code) or *All machines*. |
 | – | **Shift** | One shift or *All shifts*. |
 | 2 | **Load** | Loads the plan for the chosen Date / Machine / Shift. Changing a dropdown does not reload until you click **Load**. |
+| 3, 4 | **Produced Sheets / Slits (Nos)**, **Produced Weight (KG)** | Live production of each line (scroll the table to the right on smaller screens). |
 | – | **Search** (right) | Filters the loaded lines by order, item, customer, machine, operator, lot or coil. |
 
 ## 4. Columns
 
 | Column | Description |
 |---|---|
-| **Order No** | The line's order number from the source plan (e.g. `6261`). |
+| **Order No** | The line's **own** order number from the source plan (e.g. `6300`). If a line has none, the main order number (ORD-…) is shown. Search matches either. |
 | **Machine** | Machine code. |
 | **Priority** | **H** (red), **M** (amber), **L** (blue). |
 | **Item / Customer** | Item code (blue) and customer name. |
@@ -602,8 +631,8 @@ In the office application this screen is **for viewing and monitoring**. Lines a
 | **Operator** | Operator from the plan. |
 | **Lot / Coil** | Lot number, and the coil number once the operator has entered Coil Info. |
 | **Qty (kg)** | Planned quantity. |
-| **Produced Sheets / Slits** | Pieces produced so far. |
-| **Produced Weight (kg)** | Weight produced so far with a progress bar against Qty. `—` when it can't be calculated yet (e.g. a slitting line with no Coil Info). |
+| **Produced Sheets / Slits (Nos)** | Pieces produced so far. |
+| **Produced Weight (KG)** | Weight produced so far with a progress bar against Qty. `—` when it can't be calculated yet (e.g. a slitting line with no Coil Info). |
 | **Status** | **Not Started**, **Running**, **Stopped**, **Completed** (with the produced date). |
 
 Use **Rows per page** and the arrows at the bottom to page through the lines.
@@ -625,7 +654,7 @@ Use **Rows per page** and the arrows at the bottom to page through the lines.
 | **Not Started** | The line has not been started in the operator app. |
 | **Running** | The operator pressed **Start** (or **Resume**); the timer is running. |
 | **Stopped** | The operator pressed **Stop** – production paused, not complete. |
-| **Completed** | The produced weight reached the planned Qty (kg). The line is locked. |
+| **Completed** | The produced weight reached the planned Qty (kg). The operator can still correct the produced count (until the lot is released to FG stock); if the corrected weight falls below Qty the line goes back to **Stopped**. |
 | **Carried forward** | Planned on an earlier date but not yet completed. |
 
 ## 7. Common questions
@@ -689,9 +718,13 @@ Required permissions: *planning.view* and *planning.produce* (jobs), *downtime.l
 
 The line *LIVE · Shift A (08:00–18:00)* shows the shift currently running.
 
+**Between shifts** (or when no shift is set up for the current time) the cards stay visible and show **today's** figures so far. The line then reads, for example, *BETWEEN SHIFTS · TODAY SO FAR · NEXT: Shift B AT 20:00*, and Run Hours says *Running today*. The OEE panel shows *No shift is running right now* until the next shift starts.
+
+![Operator home between shifts](images/op-home-between-shifts.png)
+
 | Card | Meaning |
 |---|---|
-| **RUN HOURS** | Time the machine has been running this shift. |
+| **RUN HOURS** | Time the machine has been running this shift (between shifts: today). |
 | **IDLE TIME** | Time with no work running (*No work assigned*). |
 | **DOWN TIME** | Downtime + setup time this shift. |
 | **DEVICE STATUS** | Running / Idle / Maintenance / Breakdown / Offline, and when it was last updated. |
@@ -722,15 +755,15 @@ The plan for today loads automatically. You can change **Date**, **Machine** or 
 
 | Column | Description |
 |---|---|
-| **Order** | The line's order number and its priority (**H**/**M**/**L**). |
+| **Order** | The line's own order number from the plan (e.g. `6311`) and its priority (**H**/**M**/**L**). |
 | **Customer** | Customer name. For division **TRD** the customer is shown as **Triveni**; for other divisions (e.g. SSD) the actual customer name is shown. |
 | **Div** | Division. |
 | **Item / Size** | Item code and `Thick × Width × Length`. |
 | **Schedule / Operator / Lot** | Planned date and shift, operator and lot number. *Carried from <date>* means the job is pending from an earlier day. *Produced <date>* shows when it was completed. |
 | **Qty** | Planned quantity (kg). |
-| **Production** ② | Status chip (**Running**, **Stopped**, **Completed**), a running timer, the action buttons and a progress bar (% of planned weight). |
-| **Produced Sheets / Slits** ③ | The produced count field and its ✓ Save button. |
-| **Produced Weight (kg)** | Calculated automatically after each save. |
+| **Production** ② | Status chip (**Running**, **Stopped**, **Completed**), a running timer, the action buttons and a progress bar (% of planned weight). The % is rounded **down**, so it shows *99%* until the job really reaches its Qty. Hover the bar to see e.g. *14,645.16 of 14,680 kg · 34.84 kg to go*. |
+| **Produced Sheets / Slits (Nos)** ③ | The produced count field and its ✓ Save button. |
+| **Produced Weight (KG)** | Calculated automatically after each save. |
 | **Coil Info** ④ | **Add** button, or the coil number (green) once entered – click to view/edit. |
 
 Completed jobs are shown faded. The job currently running is highlighted.
@@ -738,14 +771,16 @@ Completed jobs are shown faded. The job currently running is highlighted.
 ### 5.2 Running a job – step by step
 
 1. **Enter Coil Info** (required before Start): click **Add** in the *Coil Info* column ④.
-   - Type the **Coil No**, or tap the **QR** icon and scan the coil's QR code.
+   - Type the **Coil No**, or tap the **QR** icon and scan the coil's QR code. (The live camera scanner needs a secure connection – see [Troubleshooting](troubleshooting/faq.md#operator-app) if it says *Camera access requires a secure connection (HTTPS)*.)
    - Click **Get Coil Info** to fetch **Grade**, **Coil Size** and **Coil Wt** from the external coil system. (Needs the line's division; if the lookup fails, type the details manually.)
    - Check/complete **Grade**, **Coil Size** (e.g. `2.0 x 1250` or just the width `1250`) and **Coil Wt** (kg).
-   - Click **Save**.
+   - Click **Save**. The coil is added to (or linked with) **coil stock** automatically – see [Coil Consumption](modules/coil-consumption.md).
 2. **Start** ⑤ – click **Start** on the job. The status changes to **Running** and the timer starts.
-3. **Record production** – type the total produced count in **Produced Sheets / Slits** ③ and click the ✓ icon to save. (If the machine sends readings automatically, the field updates by itself; your own unsaved typing is never overwritten.)
+3. **Record production** – type the total produced count in **Produced Sheets / Slits (Nos)** ③ and click the ✓ icon to save. (If the machine sends readings automatically, the field updates by itself; your own unsaved typing is never overwritten.)
 4. **Pause** – click the red ■ **Stop** button to halt the job *without* completing it (status **Stopped**). Click ▶ **Resume** to continue the timer.
-5. **Completion** – the job becomes **Completed** automatically when the **produced weight reaches the planned Qty (kg)**. A completed job is locked: *Completed - cannot be changed*.
+5. **Completion** – the job becomes **Completed** automatically, and its timer stops, the moment the **produced weight reaches the planned Qty (kg)** (Produced Weight ≥ Qty).
+   - **Correcting a mistake after completion:** the Produced Sheets / Slits field stays editable. Type the correct count and click ✓ (*Save correction*; afterwards *Saved - you can still correct it*). The weight is recalculated; if it is now **below** Qty the job goes back to **Stopped** (timer frozen at its end time) and can be resumed; if it is still ≥ Qty the job stays Completed.
+   - Once the lot's Last Piece Inspection has been **released to FG stock**, the count can no longer be changed: *This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed*.
 6. **Reset** (circular arrow) – *discards this run and starts the timer over*: status goes back to Not Started and produced quantity to 0. Not possible on a completed job.
 
 ### 5.3 Rules
@@ -755,7 +790,8 @@ Completed jobs are shown faded. The job currently running is highlighted.
 | Coil Info must be entered before Start | *Add Coil Info before starting production* / *Add Coil Info and press Start first* |
 | Only one job can run on a machine at a time | *Another order is running on this machine* / *Order … is already running on this machine - complete it before starting another* |
 | Only a stopped job can be resumed | *Only a stopped order can be resumed* |
-| A completed job cannot be reset or changed | *This order has already been completed and cannot be reset* |
+| A completed job cannot be reset (its count can still be corrected) | *This order has already been completed and cannot be reset* |
+| The count cannot change after the lot is released to FG stock | *This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed* |
 | Coil lookup problems | *No coil info found for "…"*, *Coil lookup API timed out. Enter coil details manually.*, *Division is required to look up coil info. Enter coil details manually.* |
 
 ### 5.4 What happens next
@@ -763,6 +799,7 @@ Completed jobs are shown faded. The job currently running is highlighted.
 - Starting a job puts the line in the **Quality → Inspection** queue for a **First Piece Inspection (FPI)**.
 - Completing the job puts it in the queue for a **Last Piece Inspection (LPI)**.
 - The Dashboard shows the machine as **Running** while a job's timer runs.
+- Every saved count (and every machine reading) deducts the produced weight from the job's coil in **Coil Consumption**.
 
 ## 6. Downtime
 
@@ -797,7 +834,7 @@ After submission the checklist is **Locked** and shows the submitted values with
 
 The page shows:
 
-- **Produced Sheets / Slits** – total **Produced**, **Target** and **% Complete** for the shift, and a table of each order (**Order No**, **Item**, **Qty**, **Produced Sheets / Slits**).
+- **Produced Sheets / Slits (Nos)** – total **Produced**, **Target** and **% Complete** for the shift, and a table of each order (**Order No**, **Item**, **Qty**, **Produced Sheets / Slits (Nos)**).
 - **Downtime** – number of **Events**, **Total Down** time and a table of each event (**Reason**, **Started**, **Ended**, **Duration**). Ongoing downtime is marked **Ongoing**.
 
 ## 9. Settings (device machine) – Administrator only
@@ -831,7 +868,7 @@ The Quality module controls inspection of every produced lot before it can enter
 
 ## 2. How to access
 
-Sidebar → **QUALITY & INVENTORY → Quality**. The page has four tabs: **Inspection**, **Observation**, **All Inspections**, **CAPA Tracker**.
+Sidebar → **QUALITY & FG STOCK → Quality**. The page has four tabs: **Inspection**, **Observation**, **All Inspections**, **CAPA Tracker**.
 
 | Action | Permission |
 |---|---|
@@ -847,15 +884,18 @@ Sidebar → **QUALITY & INVENTORY → Quality**. The page has four tabs: **Inspe
 
 The queue lists every lot (line item) that currently needs an inspection. It refreshes automatically every 10 seconds, so changes made on the shop floor (for example a new Produced Qty) appear without reloading.
 
-> In the demonstration data used for this screenshot nothing was pending, so the table shows *Nothing is pending quality inspection right now*.
+| # | Element | Description |
+|---|---|---|
+| 1 | **Search** | Search order, lot, coil, item, customer or machine. |
+| 2 | **Inspection Type** | Choose the inspection to perform on each row. |
+| 3 | **View** (eye icon) | Opens the lot's existing inspection report(s) read-only – see 3.5. |
+| 4 | Action button | **Start**, **Resume**, **Reopen & Inspect** or **Raise Observation**. |
 
-### 3.1 Summary cards
+When nothing is pending the table shows *Nothing is pending quality inspection right now*.
 
-| Card | Meaning |
-|---|---|
-| **Pending First Piece** | Lots waiting for FPI. |
-| **Pending Last Piece** | Finished lots waiting for LPI. |
-| **In Queue** | Lots needing an inspection (each lot counted once). |
+### 3.1 Live Produced Qty
+
+While a lot waits in the queue, its **Produced** figure follows the shop floor automatically (the queue refreshes every 10 seconds, when you return to the browser tab, and each time you open the screen).
 
 ### 3.2 When does a lot appear?
 
@@ -873,6 +913,7 @@ The queue lists every lot (line item) that currently needs an inspection. It ref
 | **Needs** | FPI and/or LPI. |
 | **Inspection Type** | Choose **First Piece (FPI)**, **Observation** or **Last Piece (LPI)** for this row (defaults to what is needed). |
 | **Status** | *Pending Inspection* (new), *Rework Required*, *Hold* – or *Raise new* for an observation. |
+| 👁 **View** | Opens the lot's inspection report data without leaving the queue. Greyed out with the tooltip *No inspection report yet* when the lot has no report. |
 | Action button | **Start** (new inspection), **Reopen & Inspect** (after rework), **Resume** (from hold), or **Raise Observation**. |
 
 Search with **Search order, lot, coil, item, customer or machine…**.
@@ -886,6 +927,19 @@ Search with **Search order, lot, coil, item, customer or machine…**.
 The report takes a snapshot of the lot (order, lot, item, machine, coil info, produced quantity). While the report is open (*Under Inspection* or *Hold*), the produced quantity keeps following the shop floor.
 
 Rules: FPI needs the lot to have started production (*This lot has not started production yet*); LPI needs the lot to be completed (*This lot is not yet fully produced*); only one FPI and one LPI exist per lot (a second pass goes through **Reopen**).
+
+### 3.5 View a lot's report (quick view)
+
+![Inspection quick view](images/quality-quick-view.png)
+
+Click the eye icon on a row. A pop-up shows, read-only:
+
+- **Header** – report number, First Piece / Last Piece, status, *Released to inventory* tag, inspection date and inspector.
+- **Line details** – order, lot, item and size, machine, customer, coil, **Produced Sheets / Slits (Nos)** and **Produced Weight (KG)**.
+- **Inspection Parameters** – specification, tolerance, UOM, actual value, Pass/Fail and remarks, with the Pass / Fail totals.
+- **Quality Decision** – accepted, rework, rejected, accepted weight, reasons and remarks (or a note that no decision is recorded yet), and **Defects** if any.
+
+When the lot has both reports, use the **First Piece** / **Last Piece** tabs. **Open full report** ① opens the full inspection report page.
 
 ---
 
@@ -904,7 +958,7 @@ QIR number, stage chip (**First Piece** / **Last Piece**), status chip, item cod
 
 ### 4.2 Line Item Details
 
-Shows **Order No**, **Lot No**, **Item + Size**, **Machine**, and – in the green panel – **Produced Sheets / Slits** and **Produced Weight (kg)**. **View Full Details** ① expands **Other Information**: Coil No, Grade, Coil Size, Coil Wt (kg), Operator, Shift, Stage, Inspection Type, Sample Size, Attempt, Inspector and Released to Inventory.
+Shows **Order No**, **Lot No**, **Item + Size**, **Machine**, and – in the green panel – **Produced Sheets / Slits (Nos)** and **Produced Weight (KG)**. **View Full Details** ① expands **Other Information**: Coil No, Grade, Coil Size, Coil Wt (kg), Operator, Shift, Stage, Inspection Type, Sample Size, Attempt, Inspector and Released to Inventory. (The inspection date appears in the header, so it is not repeated here.) While the report is open, the produced figures refresh automatically every 10 seconds.
 
 ### 4.3 Inspection Parameters
 
@@ -1065,21 +1119,21 @@ Lists open corrective/preventive actions raised from quality decisions.
 
 - Lots come from **Machine Planning / Operator app** (start and completion).
 - **Inspection Plans** (Masters) supply the parameters; **Defect Catalog** (Configuration) supplies defects; **Report Templates** (Masters) define the PDF layout.
-- Release posts stock into **Inventory**; it needs an active **Warehouse location** (Configuration → Warehouses).
+- Release posts stock into **FG Stock**; it needs an active **Warehouse location** (Configuration → Warehouses).
 
 ---
 
-# Inventory (Finished Goods)
+# FG Stock (Finished Goods Inventory)
 
 ## 1. Purpose
 
-The Inventory module keeps the **finished-goods stock** – what is in the store, in which warehouse and location, by item, size and batch – and records **every stock movement**. Stock is counted in **kilograms (kg)**. The number of sheets/slits is kept alongside for reference.
+The **FG Stock** module (called *Inventory* in earlier versions) keeps the **finished-goods stock** – what is in the store, in which warehouse and location, by item, size and batch – and records **every stock movement**. Stock is counted in **kilograms (kg)**. The number of sheets/slits is kept alongside for reference.
 
 Stock comes **in** only when a quality-approved Last Piece Inspection is **released to inventory** (see [Quality](modules/quality.md#46-release-to-inventory-lpi-only)). Store staff then **dispatch**, **transfer**, **adjust** or **hold** it.
 
 ## 2. How to access
 
-Sidebar → **QUALITY & INVENTORY → Inventory**. Tabs: **Stock**, **Ledger**, **Transactions**, **Holds**.
+Sidebar → **QUALITY & FG STOCK → FG Stock**. Tabs: **Stock**, **Ledger**, **Transactions**, **Holds**.
 
 | Action | Permission |
 |---|---|
@@ -1101,7 +1155,7 @@ Sidebar → **QUALITY & INVENTORY → Inventory**. Tabs: **Stock**, **Ledger**, 
 | 3 | **Adjustment** | Stock Adjustment – correct stock up or down. |
 | 4 | **Hold** | Stock Hold – block a quantity from use. |
 
-**Cards:** **SKUs in Stock**, **Total Available Qty** (kg), **Total On Hold Qty** (kg).
+**Cards:** **SKUs in Stock** (number of items), **Total Available Qty (KG)**, **Total On Hold Qty (KG)**.
 
 **Stock Summary table** (one row per item + size):
 
@@ -1241,6 +1295,313 @@ Columns: **Hold No**, **Item**, **Batch**, **Location**, **Quantity (kg)**, **Re
 - Receipts come only from **Quality → Release to Inventory** (LPI).
 - Warehouses and locations: **Configuration → Warehouses**.
 - Item suggestions: **Masters → Items**.
+
+---
+
+# Reports – Production & Machine Performance
+
+## 1. Purpose
+
+The **Reports** module turns the production and machine data recorded on the shop floor into two management reports:
+
+| Report | Answers |
+|---|---|
+| **Production Report** | How much was planned and how much was produced, per shift, day or week – and where we fell short. |
+| **Machine Run Time & Downtime** | How long each machine actually ran, how long it was idle or down, why it was down, and how well it was utilized. |
+
+Both reports have the same filters, interactive charts, detailed tables, a **drill-down** for every machine and **Excel / PDF** export.
+
+## 2. How to access
+
+Sidebar → **ANALYTICS → Reports** (permission *report.view*). By default only **Administrator** and **Super Administrator** have it; an administrator can give it to other roles in **Users → Roles & Permissions**.
+
+Switch between the two reports with the tabs at the top: **Production Report** and **Machine Run Time & Downtime**.
+
+## 3. Filters and actions (both reports)
+
+![Production Report](images/reports-production.png)
+
+| # | Control | Description |
+|---|---|---|
+| 1 | **Report tabs** | **Production Report** / **Machine Run Time & Downtime**. Both use the same filters. |
+| 2 | **Shift-wise / Daily / Weekly** | How the period is split in charts and tables: one row per shift, per day, or per week. |
+| – | **Range**, **From**, **To** | *Today*, *Yesterday*, *Last 7 days* (default), *Last 30 days*, *This month*, *Last month* or *Custom* dates. |
+| – | **Machine** / **Shift** | Pick one or more machines / shifts, or leave *All machines* / *All shifts*. |
+| 3 | **View** | **Nothing loads until you click View.** After changing a filter, the View button is highlighted and a note says *Filters changed – click View to update the report*. Clicking **View** again with the same filters re-fetches the latest figures. |
+| 4 | **Excel** / **PDF** | Downloads exactly the report on screen (the last filters you viewed). Disabled until you click View. |
+
+**Step by step**
+
+1. Open **Reports** and choose the tab.
+2. Choose the **Range** (or From/To), **Shift-wise / Daily / Weekly**, and optionally Machines and Shifts.
+3. Click **View**.
+4. Read the KPI strip, the highlights and the charts; scroll down for the tables.
+5. Click a machine (table row or chart bar) to open its **drill-down**.
+6. Click **Excel** or **PDF** to download.
+
+## 4. Production Report
+
+### 4.1 KPI strip (marker 5)
+
+| KPI | Meaning |
+|---|---|
+| **Planned Quantity** | Total planned kg of the lines scheduled in the period (with the number of lines planned). |
+| **Produced Quantity** | Total produced weight (kg) in the period, with the sheets / slits count. |
+| **Target Achievement** | Produced ÷ Planned. Green ≥ 95%, amber 80–95%, red below 80%. When there is more than one period, a ▲/▼ shows the change between the first and last period. Can exceed 100% (over-production). |
+| **Shortfall** | Planned – Produced (kg), when produced is below plan, with *x of y lines completed*. |
+| **Production Efficiency** | Actual output rate ÷ the machines' ideal **Production Rate** (Masters → Machines) while running – the *Performance* factor of OEE, capped at 100%. |
+
+Below the KPIs, coloured **highlight cards** point out the most important facts automatically, e.g. *Achievement fell from 99.4% to 71.5% across the period*, *Lowest achievement: HR-2*, *Largest shortfall: HR-3, 19 Dec – 1,34,354 kg below plan*.
+
+### 4.2 Charts
+
+| # | Chart | What it shows |
+|---|---|---|
+| 6 | **Planned vs Produced** | Bars: planned and produced kg per period. Line: achievement %. A dashed line marks 100%. |
+| 7 | **Achievement by Machine** | Produced ÷ planned per machine (red = lowest). **Click a bar** to open that machine's drill-down. |
+
+### 4.3 Tables
+
+| # | Table | Columns |
+|---|---|---|
+| 8 | **Machine-wise Production** | Machine, Planned (kg), Produced (kg), Achievement, Deviation (kg), Efficiency, Sheets / Slits. Click a row to drill down. |
+| – | **Shift-wise Production** | The same figures per shift. |
+| – | **Period × Machine Detail** | One row per period and machine with the deviation – shows exactly when and where the plan was missed. Click a row for details. |
+
+**Deviation (kg)** = Produced – Planned (negative = below plan, shown in red).
+
+### 4.4 How the figures are counted
+
+- **Planned** – the planned quantity (kg) of lines scheduled on that date and shift.
+- **Produced** – produced weight credited to the time it was actually produced (every operator save or machine reading is recorded), so production spread over several shifts is split correctly between them. Weight comes from the same formula as everywhere else (see [How produced weight is calculated](reports/dashboard-and-reports.md#how-produced-weight-is-calculated)).
+
+## 5. Machine Run Time & Downtime
+
+![Machine Run Time & Downtime](images/reports-runtime.png)
+
+### 5.1 KPI strip (marker 1)
+
+| KPI | Meaning |
+|---|---|
+| **Total Available Time** | Shift time of the selected machines in the period (for a shift still running, the time elapsed so far). |
+| **Actual Run Time** | Time jobs were actually running, with the **idle** time underneath. |
+| **Downtime** | Total unplanned downtime, number of events and **MTTR** (average repair time). |
+| **Setup / Changeover** | Planned changeover time (downtime logged with the *Changeover / Setup* reason). |
+| **Machine Utilization** | Run Time ÷ Available Time, with **Availability** (Run Time ÷ (Available – Setup)) underneath. |
+
+### 5.2 Charts and tables
+
+| # | Section | What it shows |
+|---|---|---|
+| 2 | **Time Breakdown** | Hours per period split into Run time, Idle, Downtime and Setup; the line is utilization %. |
+| 3 | **Downtime by Reason** | Total hours per downtime reason (setup shown separately). |
+| 4 | **Most Frequent Downtime** | Machines ranked by number of downtime events. |
+| 5 | **Highest Downtime Duration** | Machines ranked by total downtime. |
+| 6 | **Utilization Trend – Machines with Most Downtime** | Utilization % over the periods for the worst machines – repeated dips point to recurring issues. |
+| 7 | **Machine-wise Run Time & Downtime** | Machine, Available, Run Time, Idle, Downtime, Setup, Utilization, Events, Longest. Click a row to drill down. |
+| – | **Shift-wise Run Time & Downtime** | The same per shift. |
+| – | **Downtime Reasons** | Reason, Duration, Events, Share, Machines affected. |
+| – | **Period × Machine Detail** | One row per period and machine. |
+
+## 6. Machine drill-down
+
+![Machine drill-down](images/reports-drilldown.png)
+
+Click a machine in any chart or table to open its detail for the selected period and shifts:
+
+- **KPIs:** Planned, Produced (with sheets / slits), Achievement, Run Time (of available), Downtime (events), Utilization.
+- **By period** – the machine's figures per shift / day / week.
+- **Downtime events** – every downtime with reason, shift, start, end and duration (*Ongoing* if not ended).
+- **Lines produced** – the order lines produced in the period: Order No, Item / Customer, Lot No, Line Qty (kg), Produced in period, Status, Last update.
+- **Live view** (top-right) – opens the machine's live **Machine Details** page on the Dashboard.
+
+## 7. Exports
+
+| Export | Contents |
+|---|---|
+| **Excel** | A *Summary* sheet (filters and KPIs) plus *By Period*, *By Machine*, *By Shift* and *Details* (period × machine) sheets; the Run Time report also has a *Downtime Reasons* sheet. |
+| **PDF** | A landscape report with the filters, KPIs and the main tables, with page numbers. |
+
+## 8. Common questions
+
+| Question | Answer |
+|---|---|
+| The page is empty. | Click **View** – reports load only after View. |
+| The numbers didn't change after production was entered. | Click **View** again – it always fetches the latest figures. |
+| Production Efficiency shows `—`. | The machine has no **Production Rate** in Masters → Machines. |
+| Achievement is above 100%. | More was produced than planned in that period – this is real data, not an error. |
+| Excel/PDF buttons are greyed out. | Click **View** first. |
+| I can't see Reports in the sidebar. | Your role does not have *report.view* – ask an administrator. |
+
+## 9. Dependencies
+
+- **Machine Planning / Operator app** – planned lines, produced sheets/slits and job start/stop times.
+- **Downtime** (operator app) and **Configuration → Downtime Reasons** – downtime and setup.
+- **Configuration → Shifts** – the shift windows used for available time.
+- **Masters → Machines** – Production Rate (for efficiency).
+
+---
+
+# Coil Consumption & Tracking
+
+## 1. Purpose
+
+The Coil Consumption module tracks every **raw-material coil**: how much it weighed when it arrived, how much production has used, how much is left, and **which finished goods were made from it**.
+
+- Operators do **not** use a separate screen – coils are captured automatically from the **Coil Info** they already enter in the operator app.
+- Stock is deducted **automatically, live**, as production is recorded.
+- Planners and managers monitor everything in the **Coil Consumption** report in the office application.
+
+All weights are in **kg**.
+
+## 2. How coil stock is built (automatic)
+
+| Event | What the system does |
+|---|---|
+| Operator saves **Coil Info** with a Coil No that is **new** | A coil record is created. The **Coil Wt** entered becomes its **Opening Stock**. |
+| Operator saves Coil Info with a Coil No that **already exists** | The line is linked to the **existing** coil – no duplicate is created. The coil keeps its stock record; a different Coil Wt typed on this line is kept on the line only, for reference. |
+| The line **produces** (operator saves Produced Sheets / Slits, or a machine reading arrives) | The line's **produced weight** is deducted from its coil straight away – whether the line is Running, Stopped or Completed. Several lines can share one coil; each one's weight is deducted. |
+| Produced quantity is **corrected** | Only the difference is booked (more → extra consumption, less → stock returned). |
+| Production is **reset** | Everything the line consumed is returned to the coil. |
+| The coil on a line is **changed** | Consumption is returned to the old coil and taken from the new one. |
+| A line needs more than the coil has left | Production is **never blocked**. The coil stops at 0 kg, the extra weight is recorded as a **shortage**, and the coil is flagged **Over-consumed** so someone can check it (usually a mistyped Coil Wt). |
+| Someone adds stock (see 5.3) | **Additional Stock** is added to the coil with a reason. |
+
+Coil numbers are matched without regard to case or spaces at the ends (`vis-3759 ` = `VIS-3759`). Every change is written to the coil's **stock ledger**; history is never overwritten.
+
+**Stock formulas**
+
+- **Closing / Remaining** = Opening + Additional – Consumed
+- **Utilization %** = Consumed ÷ (Opening + Additional) × 100
+
+## 3. How to access
+
+Sidebar → **ANALYTICS → Coil Consumption**.
+
+| Action | Permission |
+|---|---|
+| View the report, drill-down and exports | coil.view |
+| Add stock to a coil | coil.manage |
+
+By default only **Administrator** and **Super Administrator** have them; an administrator can give them to other roles (e.g. planning engineers) in **Users → Roles & Permissions**.
+
+## 4. Coil-wise consumption report
+
+![Coil Consumption](images/coil-consumption.png)
+
+### 4.1 Filters
+
+| # | Control | Description |
+|---|---|---|
+| 1 | **Filters** header | Shows how many filters are set (e.g. *2 active*). |
+| 2 | **Reset** | Clears all filters back to *Last 30 days*. |
+| – | **Date range**, **From**, **To** | *Last 7 days*, *Last 30 days* (default), *This month*, *Last month*, *All dates* or *Custom*. A coil is included if it was **received** in the range **or** had consumption booked in it. |
+| – | **Coil No** | Part of a coil number. Press **Enter** to run. |
+| – | **Grade** | One material grade, or *All grades*. |
+| – | **Production Order** | Part of an order number (line order no or main ORD-… number). Press **Enter** to run. |
+| – | **Machine** / **Shift** | One or more – shows coils used on those machines / shifts. |
+| 3 | **View** | Loads the report. **Nothing loads until you click View**; clicking it again always fetches the latest figures. A highlight and the note *Filters changed – click View to update the report* appear when filters were changed. |
+| 4 | **Excel** / **PDF** | Downloads the coil list for the viewed filters (with overall totals). |
+
+### 4.2 Coil table
+
+The table has a fixed height: the header stays visible while rows scroll, and the pager stays at the bottom (25 coils per page by default; 10, 50 or 100 available).
+
+| Column | Meaning |
+|---|---|
+| **Coil No** | Coil number, with coil size and division underneath. |
+| **Grade** | Material grade. |
+| **Opening (kg)** | Opening stock (first Coil Wt), with *+n added* when additional stock was booked. |
+| **Consumed (kg)** | Weight deducted by production. *+n short* (red) shows weight produced beyond the available stock. |
+| **Remaining (kg)** | Opening + Additional – Consumed. |
+| **Utilization** | Consumed ÷ (Opening + Additional), with a bar. |
+| **Orders** | Number of production orders that consumed this coil. |
+| **Status** | See below. |
+| **Received** | Date the coil was first entered. |
+
+- Marker 5: **Search** (coil, grade, status) filters the loaded list instantly.
+- Click any **column header** to sort; click again to reverse.
+- **Click a row** to open the coil's traceability (section 5).
+
+### 4.3 Status
+
+| Status | Meaning |
+|---|---|
+| **Unused** | Coil recorded, nothing consumed yet. |
+| **In Use** | Partly consumed, stock remaining. |
+| **Exhausted** | All stock consumed. |
+| **Over-consumed** (red) | Production recorded more weight than the coil had – check the Coil Wt entered or add the missing stock. |
+
+## 5. Coil traceability (drill-down)
+
+![Coil traceability](images/coil-trace.png)
+
+Opened by clicking a coil. The header shows coil no, status, grade, size, division and received date.
+
+| # | Element | Description |
+|---|---|---|
+| 1 | **Add stock** | Add additional stock (permission *coil.manage*). |
+| 2 | **Summary** | Opening, Additional, Consumed, Remaining, Utilization and Shortage (kg). |
+| 3 | **FG traceability** tab | Which finished goods were made from this coil. |
+| 4 | **Stock ledger** tab | Every stock movement of the coil. |
+
+### 5.1 FG traceability
+
+| Column | Meaning |
+|---|---|
+| **FG Item** | Item code and item name. |
+| **Production Order** | The line's order no, with the main order no (ORD-…) and lot no. |
+| **Customer** | Customer of the line. |
+| **Machine** | Machine that produced it. |
+| **Production Date / Shift** | When it was produced, and the line's status (Running / Stopped / Completed). |
+| **Produced (Nos)** | Sheets / slits produced. |
+| **Produced Weight (kg)** | Produced weight. |
+| **Consumed (kg)** | Weight taken from this coil (with *short* when beyond stock). |
+| **Coil Remaining After (kg)** | Coil balance after this line's latest consumption. |
+| **FG Stock** | *n kg in FG* once the lot was released to FG stock by Quality, otherwise *Not released*. |
+
+### 5.2 Stock ledger
+
+![Coil stock ledger and Add stock](images/coil-ledger.png)
+
+| Column | Meaning |
+|---|---|
+| **Date** | When the movement was booked. |
+| **Type** | **Opening**, **Additional**, **Consumption** or **Reversal** (stock returned). |
+| **Order / Item** | The line that caused it. |
+| **Stock Change (kg)** | – consumed / + returned or added. |
+| **Shortage (kg)** | Weight beyond available stock. |
+| **Balance (kg)** | Coil balance after the movement. |
+| **Remarks** | e.g. *Opening stock (first Coil Wt entered)*, *produced qty saved (+… kg) · completed*, *in production*, *produced weight corrected*, *production reset*. |
+| **By** | User, or *System* for automatic machine readings. |
+
+Machine readings during a run are combined into one *in production* entry per line (instead of one row per reading); every operator save gets its own entry.
+
+### 5.3 Add stock – step by step
+
+1. Open the coil and click **Add stock**.
+2. Enter **Weight (kg)** (must be greater than 0) and a **Reason** (required).
+3. Click **Add stock**.
+
+**Result:** Additional and Remaining increase, utilization is recalculated, and an **Additional** entry appears in the stock ledger. Messages: *Additional weight must be greater than zero*, *A reason is required to add stock*.
+
+## 6. Common questions
+
+| Question | Answer |
+|---|---|
+| The report doesn't show the latest consumption. | Click **View** again – it always reloads. |
+| A coil shows **Over-consumed**. | More weight was produced from it than its opening stock. Check the Coil Wt the operator entered; if more material was really used, book it with **Add stock**. |
+| A running line shows consumption already. | Correct – consumption is live, not only at completion. |
+| The same coil number appears with different weights on two lines. | The coil keeps its first (opening) weight; the second weight is stored only on that line. |
+| I can't see Coil Consumption in the sidebar. | Your role needs *coil.view*. |
+| Consumed is 0 for a coil used before this module was installed. | Ask IT to run the one-time coil stock load (`buildCoilStock.js`), which books existing lines. |
+
+## 7. Dependencies
+
+- **Operator app → Coil Info** – coil number, grade, size and weight.
+- **Operator app / machine readings** – produced sheets / slits.
+- **Items** dimensions and **Machine Type** – for produced weight.
+- **Quality → Release to FG Stock** – the *FG Stock* column.
 
 ---
 
@@ -1394,7 +1755,7 @@ Report templates control the **layout of the downloaded Quality Inspection Repor
 
 ## 1. Purpose
 
-Configuration holds the **shared set-up** used by Machine Planning, the operator app, Quality and Inventory: shift timings, downtime reasons, machine checklists, the defect catalog, warehouses and locations, and (for Super Administrators) the source of live production data.
+Configuration holds the **shared set-up** used by Machine Planning, the operator app, Quality and FG Stock: shift timings, downtime reasons, machine checklists, the defect catalog, warehouses and locations, and (for Super Administrators) the source of live production data.
 
 ## 2. How to access
 
@@ -1600,7 +1961,9 @@ Errors: *A user with email "…" already exists*, *The Super Administrator role 
 ### 4.2 Change a role's permissions
 
 1. Click **Manage Permissions** on the role.
-2. Tick or untick permissions (grouped by module).
+2. Tick or untick permissions (grouped by module; the *inventory* permissions are grouped under **FG Stock**, and each shows a short description).
+
+![Role permissions](images/roles-permissions.png)
 3. Save. Users with that role get the change automatically (the next time their session refreshes).
 
 ### 4.3 Protected roles
@@ -1689,9 +2052,12 @@ If something needed is missing (dimensions, or Coil Info on a slitting line) the
 | **Quality Inspection Report** | Quality → open an inspection → **PDF** | PDF | Click **PDF** in the report header. Layout from the machine's Report Template. |
 | **Quality Inspection Report (data)** | Quality → open an inspection → **Excel** | Excel | Click **Excel** in the report header. |
 | **Report template preview** | Masters → Report Templates → **Preview PDF** | PDF | Shows how a template will look. |
-| **Inventory Ledger** | Inventory → Ledger → **Export to Excel** | Excel | Enter Item Code (and optional size, batch, dates), then export. Includes In/Out/Balance (kg) and Sheets/Slits. |
+| **FG Stock Ledger** | FG Stock → Ledger → **Export to Excel** | Excel | Enter Item Code (and optional size, batch, dates), then export. Includes In/Out/Balance (kg) and Sheets/Slits. |
 | **Import Error Report** | Production Plans → Upload → Validation Summary → **Download Error Report** | Excel | Lists every invalid row with column and error. |
 | **Production plan template** | Production Plans → Upload → **Download Template** | Excel | Blank workbook in the expected layout. |
+| **Production Report** | Reports → Production Report → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Planned vs produced, achievement, shortfall, efficiency – shift-wise, daily or weekly; machine drill-down. See [Reports](modules/reports.md). |
+| **Machine Run Time & Downtime** | Reports → Machine Run Time & Downtime → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Run, idle, downtime, setup, utilization, downtime reasons; machine drill-down. |
+| **Coil Consumption & Tracking** | Coil Consumption → **View** → **Excel** / **PDF** | Screen, Excel, PDF | Coil-wise opening, consumed, remaining, utilization, status; per-coil FG traceability and stock ledger. See [Coil Consumption](modules/coil-consumption.md). |
 | **Machine analytics** | Dashboard → click a machine | On screen | Production and downtime trends (Today / Weekly / Monthly), shift performance, reliability. |
 | **Shift activity** | Operator app → Operator Log | On screen | Produced vs target and downtime events per machine, date and shift. |
 
@@ -1703,11 +2069,13 @@ If something needed is missing (dimensions, or Coil Info on a slitting line) the
 | Machine Planning | Date, Machine, Shift, text search |
 | Quality → All Inspections | Stage, Status, Released, From/To date, Item code, Customer |
 | Quality → Observations | Status, Severity, Item Code |
-| Inventory → Ledger | Item Code (required), Thick/Width/Length, Batch/Lot, From/To |
-| Inventory → Transactions | Type, Item Code, From/To |
-| Inventory → Holds | Status |
+| FG Stock → Ledger | Item Code (required), Thick/Width/Length, Batch/Lot, From/To |
+| FG Stock → Transactions | Type, Item Code, From/To |
+| FG Stock → Holds | Status |
+| Reports | Range / From–To, Shift-wise / Daily / Weekly, Machines, Shifts (**View** to apply) |
+| Coil Consumption | Date range, Coil No, Grade, Production Order, Machines, Shifts (**View** to apply); search and column sorting on the table |
 
-> There is no separate "Reports" menu in this version. The items above are all the report outputs the application provides.
+> For management reporting use the **Reports** menu (see [Reports](modules/reports.md)) and **Coil Consumption** (see [Coil Consumption](modules/coil-consumption.md)).
 
 ---
 
@@ -1726,14 +2094,14 @@ The application was checked for the workflows commonly found in ERP/MES systems:
 | Production Management (start/stop, produced qty, completion) | ✅ Yes | Operator app |
 | Machine Monitoring (live status, OEE, downtime) | ✅ Yes | Dashboard, Operator app |
 | Quality Inspection (FPI, LPI, decisions, CAPA, observations) | ✅ Yes | Quality |
-| Inventory Management (finished goods) | ✅ Yes | Inventory |
-| Dispatch Management | ✅ Basic – stock dispatch with reference number | Inventory → Dispatch |
+| Inventory Management (finished goods) | ✅ Yes | FG Stock |
+| Dispatch Management | ✅ Basic – stock dispatch with reference number | FG Stock → Dispatch |
 | Machine Checklists | ✅ Yes | Configuration, Operator app |
-| Reports and Analytics | ✅ Dashboard analytics, inspection PDF/Excel, ledger Excel, import error report | See [Dashboard & Reports](reports/dashboard-and-reports.md) |
+| Reports and Analytics | ✅ **Reports** module (Production Report, Machine Run Time & Downtime), Dashboard analytics, inspection PDF/Excel, ledger Excel, import error report | [Reports](modules/reports.md), [Dashboard & Reports](reports/dashboard-and-reports.md) |
 | BOM Management | ❌ Not available | – |
 | Material Requirements Planning (MRP) | ❌ Not available | – |
 | Job Card Generation | ❌ Not available as a separate document (the operator app's job list serves this purpose) | – |
-| Raw-material (coil) inventory | ❌ Not available – coil details are captured per job as Coil Info only | – |
+| Raw-material (coil) stock, consumption & FG traceability | ✅ Yes – built automatically from Coil Info; live consumption | [Coil Consumption](modules/coil-consumption.md) |
 | Manual re-assignment of lines to machines | ❌ No screen in this version | – |
 
 ---
@@ -1786,11 +2154,12 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 *Operator app → Machine Planning* ([details](modules/operator-app.md#5-machine-planning-job-list))
 
-1. **Coil Info → Add** – coil no (type, scan QR or **Get Coil Info**), grade, coil size, coil weight → **Save**.
+1. **Coil Info → Add** – coil no (type, scan QR or **Get Coil Info**), grade, coil size, coil weight → **Save**. A new coil number creates a coil stock record (opening stock = Coil Wt); a known one is linked to its existing record.
 2. **Start**. The Dashboard shows the machine as **Running**; the line appears in the Quality queue for **FPI**.
-3. Record **Produced Sheets / Slits** and save (or readings arrive automatically).
+3. Record **Produced Sheets / Slits (Nos)** and save (or readings arrive automatically). Each save deducts the produced weight from the coil.
 4. Use **Stop / Resume** for pauses; report stoppages with **Downtime** (see Workflow 3).
-5. When the produced weight reaches the planned quantity, the line becomes **Completed** and moves to the Quality queue for **LPI**.
+5. When the produced weight reaches the planned quantity (Produced Weight ≥ Qty), the line becomes **Completed**, its timer stops, and it moves to the Quality queue for **LPI**.
+6. A wrong count can still be corrected on a completed line (until the lot is released to FG stock); the job returns to **Stopped** if the corrected weight is below Qty.
 
 ### Step 4 – First Piece Inspection (Quality Engineer)
 
@@ -1816,7 +2185,7 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 ### Step 7 – Store operations (Store / Inventory staff)
 
-*Inventory → Stock* ([details](modules/inventory.md))
+*FG Stock → Stock* ([details](modules/inventory.md))
 
 - **Dispatch** to the customer with the invoice / dispatch order number.
 - **Transfer** between locations, **Adjustment** for corrections, **Hold** / **Release** for blocked stock.
@@ -1870,8 +2239,30 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 
 ## Workflow 8 – Stock hold for a suspected issue
 
-1. **Store / Quality:** Inventory → Stock → **Hold** → item, size, batch, location, quantity, **Reason** → save. The quantity moves to *On Hold*.
-2. After investigation: Inventory → **Holds** → **Release** → Remarks → confirm. The quantity returns to Available.
+1. **Store / Quality:** FG Stock → Stock → **Hold** → item, size, batch, location, quantity, **Reason** → save. The quantity moves to *On Hold*.
+2. After investigation: FG Stock → **Holds** → **Release** → Remarks → confirm. The quantity returns to Available.
+
+---
+
+## Workflow 9 – Coil consumption and traceability
+
+*Operator app → Coil Info; office → Coil Consumption* ([details](modules/coil-consumption.md))
+
+1. **Operator:** enters **Coil Info** on a job. A new Coil No creates a coil with its **Coil Wt** as opening stock; an existing Coil No re-uses the coil.
+2. **Operator / machine:** as production is saved, the produced weight is deducted from the coil (one or many lines can share a coil). Corrections book the difference; a reset gives the weight back.
+3. **Planner / manager:** opens **ANALYTICS → Coil Consumption**, sets filters and clicks **View** to see opening, consumed, remaining and utilization per coil.
+4. Clicks a coil to see its **FG traceability** – the items, orders, customers, machines and shifts produced from it, and whether the lot reached FG stock – and its **stock ledger**.
+5. **If a coil is Over-consumed:** check the Coil Wt entered on the shop floor; if material was really added, book it with **Add stock** (weight + reason).
+
+## Workflow 10 – Production and machine performance review
+
+*Office → Reports* ([details](modules/reports.md))
+
+1. Open **ANALYTICS → Reports**, choose **Production Report**, a range and **Shift-wise / Daily / Weekly**, then **View**.
+2. Read Target Achievement and Shortfall, and the highlight cards (trend, lowest machine, largest shortfall).
+3. Click the weakest machine to drill down into its periods, downtime events and lines produced.
+4. Switch to **Machine Run Time & Downtime** to see whether the shortfall came from downtime (which reasons), idle time or setup.
+5. Export **Excel** or **PDF** for the production meeting.
 
 ---
 
@@ -1881,9 +2272,11 @@ Import plan  ──►   Coil Info, Start  ──►    FPI (first piece)
 |---|---|---|
 | Production Orders | Machines, Customers, Items, Shifts | Machine Planning, Operator app, Dashboard |
 | Operator app | Production Orders, Downtime Reasons, Checklist Templates, Coil Lookup API | Dashboard, Machine Planning, Quality queue |
-| Quality | Operator app (start/complete), Inspection Plans, Defect Catalog, Report Templates | Inventory (release), Dashboard (Quality factor) |
-| Inventory | Quality release, Warehouses, Items | Ledger, Transactions |
+| Quality | Operator app (start/complete), Inspection Plans, Defect Catalog, Report Templates | FG Stock (release), Dashboard (Quality factor) |
+| FG Stock | Quality release, Warehouses, Items | Ledger, Transactions |
 | Dashboard | Machines, Shifts, production, downtime, quality | – |
+| Reports | Machine Planning (planned), Operator app (produced, run time), Downtime, Shifts, Machines | Excel / PDF |
+| Coil Consumption | Operator app (Coil Info, produced qty), Items, Machines, Quality release | Excel / PDF, coil traceability |
 
 ---
 
@@ -1930,8 +2323,11 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | quality.view | Quality module, reports, PDF/Excel; Defect Catalog / Inspection Plans / Report Templates tabs | ✅ | | ✅ | | ✅ | |
 | quality.inspect | Perform inspections, decisions, release, observations, CAPA | ✅ | | | | ✅ | |
 | quality.manage | Create/edit inspection plans, report templates, defect catalog | ✅ | | | | ✅ | |
-| inventory.view | Inventory module, ledger export, Warehouses tab | ✅ | | ✅ | | ✅ | ✅ |
+| inventory.view | FG Stock module (shown as **FG Stock** in Roles & Permissions), ledger export, Warehouses tab | ✅ | | ✅ | | ✅ | ✅ |
 | inventory.manage | Dispatch, Transfer, Adjustment, Hold, Release Hold; warehouses | ✅ | | | | ✅ | |
+| report.view | **Reports** – Production Report, Machine Run Time & Downtime, drill-down, Excel/PDF | ✅ | | | | | |
+| coil.view | **Coil Consumption** report, coil traceability, Excel/PDF | ✅ | | | | | |
+| coil.manage | **Add stock** to a coil | ✅ | | | | | |
 | master_data.view / master_data.manage | Masters menu; Customers, Items, Customer-Item Mapping (view / change) | ✅ / ✅ | | | | | |
 | user.manage | Users screen | ✅ | | | | | |
 | role.manage | Roles & Permissions screen | ✅ | | | | | |
@@ -1950,7 +2346,7 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | Deactivate / change Administrator or Super Administrator roles | Not allowed. |
 | Deactivate your own user account | Not allowed. |
 | Delete a production order | Only if no produced quantity has been recorded on any line. |
-| Change a completed production line | Not allowed (locked). |
+| Change a completed production line | The produced count can be corrected until the lot is released to FG stock; a completed line cannot be reset. |
 | Release to inventory | Only an approved / approved-with-deviation / partially accepted **LPI**, once. |
 | Edit an inspection | Only while *Under Inspection* or *Hold*. |
 
@@ -1961,7 +2357,8 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | Accept / reject production quality (FPI, LPI) | Quality Engineer, Administrator | Quality → inspection report → Record Decision |
 | Release accepted material to stock | Quality Engineer, Administrator | Inspection report → Release to Inventory |
 | Close CAPA | Quality Engineer, Administrator | Quality → CAPA Tracker |
-| Release stock holds | Quality Engineer, Administrator (inventory.manage) | Inventory → Holds |
+| Release stock holds | Quality Engineer, Administrator (inventory.manage) | FG Stock → Holds |
+| Add additional coil stock | Administrator (coil.manage) | Coil Consumption → coil → Add stock |
 | Checklist sign-off | Operator submits; supervisor name recorded on the checklist | Operator app → Checklist |
 
 There is no separate multi-level approval workflow for production orders: an imported order is immediately scheduled.
@@ -1971,6 +2368,7 @@ There is no separate multi-level approval workflow for production orders: an imp
 - **Quality Engineer** has quality permissions but not *master_data.view* or *downtime.view*, so the **Masters** and **Configuration** menu items are hidden for this role even though the Inspection Plans, Report Templates and Defect Catalog tabs belong to quality. An administrator can add those view permissions to the role if quality engineers should open those screens from the menu.
 - **Machine Operator** has no *dashboard.view*: in the office application an operator lands on Machine Planning.
 - **Production Supervisor** and **Viewer** can open screens but cannot change anything.
+- **Reports** (*report.view*) and **Coil Consumption** (*coil.view*, *coil.manage*) are new: as delivered only Administrator and Super Administrator have them. Give them to planners, supervisors or managers in **Users → Roles & Permissions** as needed; users must sign out and back in to see the new menu items.
 
 ---
 
@@ -2000,6 +2398,12 @@ Check spam. The link is valid for **30 minutes** and works once – request a ne
 
 **My role was changed but I still see the old menus.**
 Changes reach your session when it next refreshes. Log out and log in again to see them immediately.
+
+**Reports or Coil Consumption is missing for an administrator.**
+These menus need the *report.view* / *coil.view* permissions, which are added to the database by an update (database migration). If even the Administrator doesn't see them, ask IT to run the pending database update (`npm run migrate`) and restart the server; then log out and log in again.
+
+**Where did "Inventory" go?**
+It was renamed **FG Stock** (sidebar group **QUALITY & FG STOCK**). The screens and permissions are the same.
 
 ## Production orders and import
 
@@ -2047,13 +2451,25 @@ There is no screen for re-assigning lines in this version. Correct the plan and 
 Either Coil Info has not been entered (*Add Coil Info before starting production*), or another job is already running on this machine (*Another order is running on this machine*). Stop or complete the other job first.
 
 **I can't type in Produced Sheets / Slits.**
-The job hasn't been started and has no Coil Info (*Add Coil Info and press Start first*), another job is running, or the job is completed (*Completed - cannot be changed*).
+The job hasn't been started and has no Coil Info (*Add Coil Info and press Start first*), or another job is running. A **completed** job can still be corrected – unless its lot was already released to FG stock (*This lot was already released to inventory (QIR-…) - Produced Qty can no longer be changed*).
+
+**I entered a wrong count and the job became Completed.**
+Type the correct count in the same field and click ✓ (*Save correction*). If the corrected weight is below Qty, the job returns to **Stopped**; press **Resume** to continue.
+
+**The QR scanner says "Camera access requires a secure connection (HTTPS)".**
+Browsers allow the live camera only on `https://` or `localhost` addresses. Until the operator app is served over HTTPS, on each tablet/PC with Chrome or Edge: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (Edge: `edge://flags/…`), enter the operator address exactly as in the address bar without the path (e.g. `http://192.168.1.18:5180`), set it to **Enabled** and click **Relaunch**. Then allow camera access when asked. Alternatively type the Coil No, or use a USB/Bluetooth barcode scanner in the Coil No field.
+
+**Home shows "BETWEEN SHIFTS · TODAY SO FAR".**
+The current time is not inside any shift (e.g. Shift A ends 18:00, Shift B starts 20:00). The cards show today's totals until the next shift; OEE appears once a shift starts. If the gap is not intended, correct the times in **Configuration → Shifts**.
+
+**The progress bar shows 99% but the job keeps running.**
+The job completes only when Produced Weight ≥ Qty. Hover the bar to see how many kg are still to go – usually one or two more sheets.
 
 **Get Coil Info fails.**
 Messages such as *No coil info found for "…"*, *Coil lookup API timed out*, or *Coil lookup API is not configured* mean the external coil system couldn't help – type the Grade, Coil Size and Coil Wt manually. *Division is required to look up coil info* means the line has no division.
 
 **The job didn't become Completed even though we finished.**
-Completion is automatic only when the **produced weight reaches the planned Qty (kg)**. Check the produced count was saved (✓), and that the weight can be calculated (dimensions; Coil Info on slitting lines).
+Completion is automatic only when the **produced weight reaches the planned Qty (kg)** – e.g. 597 sheets × 24.53 kg = 14,645 kg is still below a 14,680 kg Qty; it completes at 599 sheets. Check the produced count was saved (✓), and that the weight can be calculated (dimensions; Coil Info on slitting lines).
 
 **Downtime: "This machine already has an active downtime - end it before starting another."**
 Open Downtime and click **End Downtime** first.
@@ -2105,7 +2521,7 @@ An administrator must create/activate a location in **Configuration → Warehous
 **The external Produced Qty update shows pending / failed.**
 The stock release is already done and is not affected. The system retries automatically; you can also use **Retry**. If it keeps failing, contact IT.
 
-## Inventory
+## FG Stock (Inventory)
 
 **"Insufficient available stock for …".**
 You are moving or holding more than is available for that item, size, batch and location. Check the batch detail on the **Stock** tab (type the Item Code).
@@ -2127,8 +2543,25 @@ Status follows the job timer. The operator must press **Start** (or **Resume**).
 **OEE is very low although the machine ran all shift.**
 Check the **Performance** factor – the machine's **Production Rate** in Masters → Machines may be set higher than realistic.
 
+**OEE and Performance show 0%.**
+The machine has no **Production Rate** set in Masters → Machines.
+
 **Target shows "—".**
 Nothing is scheduled on that machine in the current shift.
+
+## Reports and Coil Consumption
+
+**The report is empty / didn't change.**
+Reports and Coil Consumption load only when you click **View**. Click **View** again (even with the same filters) to fetch the latest figures.
+
+**A coil shows "Over-consumed".**
+More weight was produced from it than its opening stock – usually the Coil Wt was typed wrongly on the shop floor. If extra material was genuinely used, record it with **Add stock** in the coil's detail.
+
+**A coil's Consumed is 0 although lines ran on it before the module was installed.**
+IT must run the one-time coil stock load (`node scripts/buildCoilStock.js --apply`), which books existing lines. It is safe to run more than once.
+
+**Production Efficiency shows "—" in Reports.**
+The machine has no Production Rate in Masters → Machines.
 
 ## General
 
@@ -2140,3 +2573,5 @@ Clear the search box and filters (several lists have a clear-filters button), ch
 
 **Is anything "pending approval"?**
 The application has no separate approval queue for orders or stock movements. The only approval steps are quality decisions (and CAPA closure) – see [Roles & Permissions → Approval responsibilities](user-roles/roles-and-permissions.md#4-approval-responsibilities).
+
+---

@@ -13,7 +13,7 @@ The Quality module controls inspection of every produced lot before it can enter
 
 ## 2. How to access
 
-Sidebar → **QUALITY & INVENTORY → Quality**. The page has four tabs: **Inspection**, **Observation**, **All Inspections**, **CAPA Tracker**.
+Sidebar → **QUALITY & FG STOCK → Quality**. The page has four tabs: **Inspection**, **Observation**, **All Inspections**, **CAPA Tracker**.
 
 | Action | Permission |
 |---|---|
@@ -29,15 +29,18 @@ Sidebar → **QUALITY & INVENTORY → Quality**. The page has four tabs: **Inspe
 
 The queue lists every lot (line item) that currently needs an inspection. It refreshes automatically every 10 seconds, so changes made on the shop floor (for example a new Produced Qty) appear without reloading.
 
-> In the demonstration data used for this screenshot nothing was pending, so the table shows *Nothing is pending quality inspection right now*.
+| # | Element | Description |
+|---|---|---|
+| 1 | **Search** | Search order, lot, coil, item, customer or machine. |
+| 2 | **Inspection Type** | Choose the inspection to perform on each row. |
+| 3 | **View** (eye icon) | Opens the lot's existing inspection report(s) read-only – see 3.5. |
+| 4 | Action button | **Start**, **Resume**, **Reopen & Inspect** or **Raise Observation**. |
 
-### 3.1 Summary cards
+When nothing is pending the table shows *Nothing is pending quality inspection right now*.
 
-| Card | Meaning |
-|---|---|
-| **Pending First Piece** | Lots waiting for FPI. |
-| **Pending Last Piece** | Finished lots waiting for LPI. |
-| **In Queue** | Lots needing an inspection (each lot counted once). |
+### 3.1 Live Produced Qty
+
+While a lot waits in the queue, its **Produced** figure follows the shop floor automatically (the queue refreshes every 10 seconds, when you return to the browser tab, and each time you open the screen).
 
 ### 3.2 When does a lot appear?
 
@@ -55,6 +58,7 @@ The queue lists every lot (line item) that currently needs an inspection. It ref
 | **Needs** | FPI and/or LPI. |
 | **Inspection Type** | Choose **First Piece (FPI)**, **Observation** or **Last Piece (LPI)** for this row (defaults to what is needed). |
 | **Status** | *Pending Inspection* (new), *Rework Required*, *Hold* – or *Raise new* for an observation. |
+| 👁 **View** | Opens the lot's inspection report data without leaving the queue. Greyed out with the tooltip *No inspection report yet* when the lot has no report. |
 | Action button | **Start** (new inspection), **Reopen & Inspect** (after rework), **Resume** (from hold), or **Raise Observation**. |
 
 Search with **Search order, lot, coil, item, customer or machine…**.
@@ -68,6 +72,19 @@ Search with **Search order, lot, coil, item, customer or machine…**.
 The report takes a snapshot of the lot (order, lot, item, machine, coil info, produced quantity). While the report is open (*Under Inspection* or *Hold*), the produced quantity keeps following the shop floor.
 
 Rules: FPI needs the lot to have started production (*This lot has not started production yet*); LPI needs the lot to be completed (*This lot is not yet fully produced*); only one FPI and one LPI exist per lot (a second pass goes through **Reopen**).
+
+### 3.5 View a lot's report (quick view)
+
+![Inspection quick view](../images/quality-quick-view.png)
+
+Click the eye icon on a row. A pop-up shows, read-only:
+
+- **Header** – report number, First Piece / Last Piece, status, *Released to inventory* tag, inspection date and inspector.
+- **Line details** – order, lot, item and size, machine, customer, coil, **Produced Sheets / Slits (Nos)** and **Produced Weight (KG)**.
+- **Inspection Parameters** – specification, tolerance, UOM, actual value, Pass/Fail and remarks, with the Pass / Fail totals.
+- **Quality Decision** – accepted, rework, rejected, accepted weight, reasons and remarks (or a note that no decision is recorded yet), and **Defects** if any.
+
+When the lot has both reports, use the **First Piece** / **Last Piece** tabs. **Open full report** ① opens the full inspection report page.
 
 ---
 
@@ -86,7 +103,7 @@ QIR number, stage chip (**First Piece** / **Last Piece**), status chip, item cod
 
 ### 4.2 Line Item Details
 
-Shows **Order No**, **Lot No**, **Item + Size**, **Machine**, and – in the green panel – **Produced Sheets / Slits** and **Produced Weight (kg)**. **View Full Details** ① expands **Other Information**: Coil No, Grade, Coil Size, Coil Wt (kg), Operator, Shift, Stage, Inspection Type, Sample Size, Attempt, Inspector and Released to Inventory.
+Shows **Order No**, **Lot No**, **Item + Size**, **Machine**, and – in the green panel – **Produced Sheets / Slits (Nos)** and **Produced Weight (KG)**. **View Full Details** ① expands **Other Information**: Coil No, Grade, Coil Size, Coil Wt (kg), Operator, Shift, Stage, Inspection Type, Sample Size, Attempt, Inspector and Released to Inventory. (The inspection date appears in the header, so it is not repeated here.) While the report is open, the produced figures refresh automatically every 10 seconds.
 
 ### 4.3 Inspection Parameters
 
@@ -247,4 +264,4 @@ Lists open corrective/preventive actions raised from quality decisions.
 
 - Lots come from **Machine Planning / Operator app** (start and completion).
 - **Inspection Plans** (Masters) supply the parameters; **Defect Catalog** (Configuration) supplies defects; **Report Templates** (Masters) define the PDF layout.
-- Release posts stock into **Inventory**; it needs an active **Warehouse location** (Configuration → Warehouses).
+- Release posts stock into **FG Stock**; it needs an active **Warehouse location** (Configuration → Warehouses).

@@ -4,7 +4,7 @@
 
 ## 1. Purpose
 
-Configuration holds the **shared set-up** used by Machine Planning, the operator app, Quality and Inventory: shift timings, downtime reasons, machine checklists, the defect catalog, warehouses and locations, and (for Super Administrators) the source of live production data.
+Configuration holds the **shared set-up** used by Machine Planning, the operator app, Quality and FG Stock: shift timings, downtime reasons, machine checklists, the defect catalog, warehouses and locations, and (for Super Administrators) the source of live production data.
 
 ## 2. How to access
 

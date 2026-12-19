@@ -43,8 +43,11 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | quality.view | Quality module, reports, PDF/Excel; Defect Catalog / Inspection Plans / Report Templates tabs | ✅ | | ✅ | | ✅ | |
 | quality.inspect | Perform inspections, decisions, release, observations, CAPA | ✅ | | | | ✅ | |
 | quality.manage | Create/edit inspection plans, report templates, defect catalog | ✅ | | | | ✅ | |
-| inventory.view | Inventory module, ledger export, Warehouses tab | ✅ | | ✅ | | ✅ | ✅ |
+| inventory.view | FG Stock module (shown as **FG Stock** in Roles & Permissions), ledger export, Warehouses tab | ✅ | | ✅ | | ✅ | ✅ |
 | inventory.manage | Dispatch, Transfer, Adjustment, Hold, Release Hold; warehouses | ✅ | | | | ✅ | |
+| report.view | **Reports** – Production Report, Machine Run Time & Downtime, drill-down, Excel/PDF | ✅ | | | | | |
+| coil.view | **Coil Consumption** report, coil traceability, Excel/PDF | ✅ | | | | | |
+| coil.manage | **Add stock** to a coil | ✅ | | | | | |
 | master_data.view / master_data.manage | Masters menu; Customers, Items, Customer-Item Mapping (view / change) | ✅ / ✅ | | | | | |
 | user.manage | Users screen | ✅ | | | | | |
 | role.manage | Roles & Permissions screen | ✅ | | | | | |
@@ -63,7 +66,7 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | Deactivate / change Administrator or Super Administrator roles | Not allowed. |
 | Deactivate your own user account | Not allowed. |
 | Delete a production order | Only if no produced quantity has been recorded on any line. |
-| Change a completed production line | Not allowed (locked). |
+| Change a completed production line | The produced count can be corrected until the lot is released to FG stock; a completed line cannot be reset. |
 | Release to inventory | Only an approved / approved-with-deviation / partially accepted **LPI**, once. |
 | Edit an inspection | Only while *Under Inspection* or *Hold*. |
 
@@ -74,7 +77,8 @@ Every user has exactly **one role**. A role is a named set of **permissions**. T
 | Accept / reject production quality (FPI, LPI) | Quality Engineer, Administrator | Quality → inspection report → Record Decision |
 | Release accepted material to stock | Quality Engineer, Administrator | Inspection report → Release to Inventory |
 | Close CAPA | Quality Engineer, Administrator | Quality → CAPA Tracker |
-| Release stock holds | Quality Engineer, Administrator (inventory.manage) | Inventory → Holds |
+| Release stock holds | Quality Engineer, Administrator (inventory.manage) | FG Stock → Holds |
+| Add additional coil stock | Administrator (coil.manage) | Coil Consumption → coil → Add stock |
 | Checklist sign-off | Operator submits; supervisor name recorded on the checklist | Operator app → Checklist |
 
 There is no separate multi-level approval workflow for production orders: an imported order is immediately scheduled.
@@ -84,3 +88,4 @@ There is no separate multi-level approval workflow for production orders: an imp
 - **Quality Engineer** has quality permissions but not *master_data.view* or *downtime.view*, so the **Masters** and **Configuration** menu items are hidden for this role even though the Inspection Plans, Report Templates and Defect Catalog tabs belong to quality. An administrator can add those view permissions to the role if quality engineers should open those screens from the menu.
 - **Machine Operator** has no *dashboard.view*: in the office application an operator lands on Machine Planning.
 - **Production Supervisor** and **Viewer** can open screens but cannot change anything.
+- **Reports** (*report.view*) and **Coil Consumption** (*coil.view*, *coil.manage*) are new: as delivered only Administrator and Super Administrator have them. Give them to planners, supervisors or managers in **Users → Roles & Permissions** as needed; users must sign out and back in to see the new menu items.
