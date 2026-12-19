@@ -28,7 +28,7 @@ export default function InventoryLayout() {
 
   return (
     <Box>
-      <PageHeader icon={<WarehouseIcon />} title="Inventory" subtitle="Finished Goods stock, movements and traceability" />
+      <PageHeader icon={<WarehouseIcon />} title="FG Stock" subtitle="Finished Goods stock, movements and traceability" />
 
       <Tabs
         value={activeTab}

@@ -1,3 +1,5 @@
+import IconButton from '@mui/material/IconButton';
+import InspectionQuickView from '../../components/quality/InspectionQuickView';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -9,18 +11,14 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import InputAdornment from '@mui/material/InputAdornment';
 import SearchIcon from '@mui/icons-material/Search';
-import PendingActionsIcon from '@mui/icons-material/PendingActions';
-import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
-import InventoryOutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import PrecisionManufacturingOutlinedIcon from '@mui/icons-material/PrecisionManufacturingOutlined';
 import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
 import { alpha } from '@mui/material/styles';
 import FilterBar from '../../components/common/FilterBar';
 import DataTable from '../../components/common/DataTable';
-import KpiCard from '../../components/common/KpiCard';
 import StatusBadge from '../../components/common/StatusBadge';
 import RaiseObservationDialog from '../../components/quality/RaiseObservationDialog';
 import { QUALITY_STATUS_LABELS, STAGE_LABELS } from '../../constants';
@@ -68,6 +66,7 @@ export default function InspectionQueue() {
   const startInspection = useStartInspection();
   const [selectedType, setSelectedType] = useState({});
   const [observingRow, setObservingRow] = useState(null);
+  const [viewing, setViewing] = useState(null);
 
   // Debounced so typing doesn't fire a request per keystroke; resets to page 1 on every change.
   useEffect(() => {
@@ -111,9 +110,11 @@ export default function InspectionQueue() {
       key: 'lot_no',
       label: 'Lot / Coil',
       render: (row) => (
-        <Box sx={{ whiteSpace: 'nowrap' }}>
-          <Typography variant="body2">{row.lot_no || '—'}</Typography>
-          <Typography variant="caption" color="text.secondary">
+        <Box sx={{ width: 150 }}>
+          <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>
+            {row.lot_no || '—'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
             Coil: {row.coil_no || '—'}
           </Typography>
         </Box>
@@ -123,7 +124,7 @@ export default function InspectionQueue() {
       key: 'item_code',
       label: 'Item / Customer',
       render: (row) => (
-        <Box sx={{ minWidth: 170 }}>
+        <Box sx={{ minWidth: 150 }}>
           <Typography variant="body2" fontWeight={700} color="primary.main" sx={{ wordBreak: 'break-word' }}>
             {row.item_code}
           </Typography>
@@ -183,7 +184,7 @@ export default function InspectionQueue() {
           size="small"
           value={getType(row)}
           onChange={(e) => setType(row, e.target.value)}
-          sx={{ minWidth: 150, '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
+          sx={{ width: 118, '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
           onClick={(e) => e.stopPropagation()}
         >
           {!!row.needs_fpi && <MenuItem value="FPI">FPI</MenuItem>}
@@ -211,22 +212,45 @@ export default function InspectionQueue() {
       render: (row) => {
         const type = getType(row);
         const reason = type === 'FPI' ? row.fpi_pending_reason : type === 'LPI' ? row.lpi_pending_reason : null;
+        const reports = [
+          row.fpi_inspection_id && { stage: 'FPI', id: row.fpi_inspection_id },
+          row.lpi_inspection_id && { stage: 'LPI', id: row.lpi_inspection_id },
+        ].filter(Boolean);
         return (
-          <Button
-            size="small"
-            variant={type === 'OBSERVATION' ? 'outlined' : 'contained'}
-            startIcon={type === 'OBSERVATION' ? <VisibilityOutlinedIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleAction(row);
-            }}
-            disabled={startInspection.isPending}
-            // Fixed size so the button doesn't resize/jump between rows - its label changes
-            // quite a bit by type/state ("Start" vs "Reopen & Inspect" vs "Raise Observation").
-            sx={{ width: 180, height: 32, whiteSpace: 'nowrap', flexShrink: 0 }}
-          >
-            {type === 'OBSERVATION' ? 'Raise Observation' : REASON_ACTION_LABEL[reason] || 'Open'}
-          </Button>
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end">
+            <Tooltip title={reports.length ? 'View inspection report' : 'No inspection report yet'}>
+              <span>
+                <IconButton
+                  size="small"
+                  color="primary"
+                  aria-label="View inspection report"
+                  disabled={!reports.length}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setViewing(reports);
+                  }}
+                  sx={(theme) => ({ border: `1px solid ${theme.palette.divider}`, borderRadius: 1.5, width: 32, height: 32 })}
+                >
+                  <VisibilityOutlinedIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Button
+              size="small"
+              variant={type === 'OBSERVATION' ? 'outlined' : 'contained'}
+              startIcon={type === 'OBSERVATION' ? <VisibilityOutlinedIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction(row);
+              }}
+              disabled={startInspection.isPending}
+              // Fixed size so the button doesn't resize/jump between rows - its label changes
+              // quite a bit by type/state ("Start" vs "Reopen & Inspect" vs "Raise Observation").
+              sx={{ width: 148, height: 32, whiteSpace: 'nowrap', flexShrink: 0 }}
+            >
+              {type === 'OBSERVATION' ? 'Raise Observation' : REASON_ACTION_LABEL[reason] || 'Open'}
+            </Button>
+          </Stack>
         );
       },
     },
@@ -234,37 +258,6 @@ export default function InspectionQueue() {
 
   return (
     <Box>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' },
-          gap: 2,
-          mb: 2.5,
-        }}
-      >
-        <KpiCard
-          icon={<PendingActionsIcon fontSize="small" />}
-          color="warning"
-          label="Pending First Piece"
-          value={data?.meta?.fpiCount ?? '—'}
-          caption="Lots waiting for FPI"
-        />
-        <KpiCard
-          icon={<PlaylistAddCheckIcon fontSize="small" />}
-          color="primary"
-          label="Pending Last Piece"
-          value={data?.meta?.lpiCount ?? '—'}
-          caption="Finished lots waiting for LPI"
-        />
-        <KpiCard
-          icon={<InventoryOutlinedIcon fontSize="small" />}
-          color="info"
-          label="In Queue"
-          value={data?.meta?.total ?? '—'}
-          caption={filters.search ? 'Matching your search' : 'Lots needing an inspection'}
-        />
-      </Box>
-
       <FilterBar>
         <TextField
           size="small"
@@ -300,7 +293,7 @@ export default function InspectionQueue() {
         onPageSizeChange={(pageSize) => setFilters((f) => ({ ...f, pageSize, page: 1 }))}
         emptyMessage={filters.search ? 'No lots match your search' : 'Nothing is pending quality inspection right now'}
         tableSx={{
-          '& .MuiTableCell-root': { px: 1.75, py: 1, verticalAlign: 'middle' },
+          '& .MuiTableCell-root': { px: 1.1, py: 1, verticalAlign: 'middle' },
           '& .MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': { bgcolor: 'action.hover' },
         }}
       />
@@ -315,6 +308,7 @@ export default function InspectionQueue() {
             : undefined
         }
       />
+      <InspectionQuickView reports={viewing} onClose={() => setViewing(null)} />
     </Box>
   );
 }

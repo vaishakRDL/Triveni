@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
+import LinearProgress from '@mui/material/LinearProgress';
 import { alpha } from '@mui/material/styles';
 import WbTwilightIcon from '@mui/icons-material/WbTwilight';
 import InsightSectionCard from './InsightSectionCard';
@@ -46,8 +47,33 @@ export default function ShiftPerformanceSection({ shifts }) {
               </Typography>
               {s.isCurrent && <Chip size="small" color="primary" label="Current" sx={{ fontWeight: 700, height: 20, fontSize: 11 }} />}
             </Stack>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, gap: 1.5 }}>
-              <Field label="Produced / Target" value={s.targetQty > 0 ? `${s.producedQty.toLocaleString()} / ${s.targetQty.toLocaleString()}` : '—'} />
+            {/* Produced / Target gets its own full-width row so the kg figures are never truncated. */}
+            <Box sx={{ mb: 1.25 }}>
+              <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={1} flexWrap="wrap" useFlexGap>
+                <Typography variant="caption" color="text.secondary">
+                  Produced / Target
+                </Typography>
+                <Typography variant="body2" fontWeight={800} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {Math.round(s.producedQty || 0).toLocaleString('en-IN')} kg
+                  <Typography component="span" variant="body2" color="text.secondary" fontWeight={600}>
+                    {s.targetQty > 0 ? ` / ${Math.round(s.targetQty).toLocaleString('en-IN')} kg` : ' / —'}
+                  </Typography>
+                </Typography>
+              </Stack>
+              {s.targetQty > 0 && (
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, s.efficiencyPercent || 0)}
+                  sx={{ mt: 0.75, height: 5, borderRadius: 3 }}
+                />
+              )}
+              {s.producedSheets != null && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                  {Number(s.producedSheets).toLocaleString('en-IN')} Nos (sheets / slits)
+                </Typography>
+              )}
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1.5 }}>
               <Field label="Efficiency" value={s.targetQty > 0 ? `${Math.round(s.efficiencyPercent)}%` : '—'} />
               <Field label="Runtime" value={formatDuration(s.runtimeMinutes)} />
               <Field label="Downtime" value={formatDuration(s.downtimeMinutes)} />

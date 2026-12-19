@@ -24,7 +24,7 @@ export default function HoldsPage() {
     ...dimensionColumns(),
     { key: 'lot_no', label: 'Batch', render: (row) => row.lot_no || '—' },
     { key: 'warehouse_code', label: 'Location', render: (row) => `${row.warehouse_code} / ${row.location_code}` },
-    { key: 'quantity', label: 'Quantity' },
+    { key: 'quantity', label: 'Quantity (kg)', render: (row) => Number(row.quantity).toLocaleString('en-IN') },
     { key: 'reason', label: 'Reason' },
     {
       key: 'status',

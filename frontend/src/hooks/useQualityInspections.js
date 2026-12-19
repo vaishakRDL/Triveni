@@ -6,6 +6,12 @@ export function usePendingInspectionQueue(params) {
     queryKey: ['quality-inspections-pending', params],
     queryFn: () => api.listPendingInspectionQueue(params),
     keepPreviousData: true,
+    // Produced Qty keeps changing on the floor while a lot waits here, so keep the queue live:
+    // poll while the screen is open, and re-fetch on return to the tab / on every visit. (Starting
+    // an inspection always snapshots the lot's current produced_qty from the DB server-side.)
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
   });
 }
 
@@ -14,7 +20,16 @@ export function useInspections(params) {
 }
 
 export function useInspection(id) {
-  return useQuery({ queryKey: ['quality-inspection', id], queryFn: () => api.getInspection(id), enabled: !!id });
+  return useQuery({
+    queryKey: ['quality-inspection', id],
+    queryFn: () => api.getInspection(id),
+    enabled: !!id,
+    // While the report is still open (no decision yet) the lot's Produced Qty can still change on
+    // the floor - the backend keeps the report's figure in sync, so poll to show it. Safe for the
+    // editable forms: InspectionReport only re-seeds them on a new inspection / attempt.
+    refetchInterval: (query) => (['UNDER_INSPECTION', 'HOLD'].includes(query.state.data?.status) ? 10000 : false),
+    refetchOnWindowFocus: true,
+  });
 }
 
 function invalidateInspection(qc, id) {

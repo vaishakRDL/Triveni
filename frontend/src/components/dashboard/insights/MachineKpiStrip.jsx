@@ -111,8 +111,8 @@ export default function MachineKpiStrip({ machine, oee, currentShiftProduction, 
         icon={<Inventory2Icon fontSize="small" />}
         color={shiftPercent != null ? higherIsBetter(shiftPercent, { warn: 80, good: 100 }) : 'default'}
         label="Shift Production"
-        value={shiftTargetQty > 0 ? `${shiftProducedQty.toLocaleString()} / ${shiftTargetQty.toLocaleString()}` : '—'}
-        caption={shiftPercent != null ? `${shiftPercent}% of target` : undefined}
+        value={shiftTargetQty > 0 ? `${Math.round(shiftProducedQty).toLocaleString('en-IN')} kg` : '—'}
+        caption={shiftTargetQty > 0 ? `of ${Math.round(shiftTargetQty).toLocaleString('en-IN')} kg · ${shiftPercent}%` : undefined}
       />
       <KpiTile
         icon={<ReportProblemIcon fontSize="small" />}

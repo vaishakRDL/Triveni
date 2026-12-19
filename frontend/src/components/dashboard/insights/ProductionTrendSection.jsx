@@ -31,18 +31,18 @@ function CustomTooltip({ active, payload, label }) {
       <Stack spacing={0.2}>
         <Stack direction="row" spacing={1.5} justifyContent="space-between">
           <Typography variant="caption" color="text.secondary">
-            Production Count
+            Produced (kg)
           </Typography>
           <Typography variant="caption" fontWeight={700}>
-            {produced.toLocaleString()}
+            {Math.round(produced).toLocaleString('en-IN')}
           </Typography>
         </Stack>
         <Stack direction="row" spacing={1.5} justifyContent="space-between">
           <Typography variant="caption" color="text.secondary">
-            Target Production
+            Target (kg)
           </Typography>
           <Typography variant="caption" fontWeight={700}>
-            {target > 0 ? target.toLocaleString() : '—'}
+            {target > 0 ? Math.round(target).toLocaleString('en-IN') : '—'}
           </Typography>
         </Stack>
         <Stack direction="row" spacing={1.5} justifyContent="space-between">
@@ -129,14 +129,14 @@ export default function ProductionTrendSection({ machineId }) {
               <Stack direction="row" spacing={0.75} alignItems="center">
                 <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: 'primary.main' }} />
                 <Typography variant="caption" color="text.secondary">
-                  Produced
+                  Produced (kg)
                 </Typography>
               </Stack>
               {hasTarget && (
                 <Stack direction="row" spacing={0.75} alignItems="center">
                   <Box sx={{ width: 14, height: 0, borderTop: `2px dashed ${theme.palette.text.secondary}` }} />
                   <Typography variant="caption" color="text.secondary">
-                    Target
+                    Target (kg)
                   </Typography>
                 </Stack>
               )}
@@ -160,7 +160,7 @@ export default function ProductionTrendSection({ machineId }) {
                       tickLine={false}
                       interval={period === 'today' ? 2 : 0}
                     />
-                    <YAxis tick={{ fontSize: 11, fill: theme.palette.text.secondary }} axisLine={false} tickLine={false} allowDecimals={false} />
+                    <YAxis tick={{ fontSize: 11, fill: theme.palette.text.secondary }} axisLine={false} tickLine={false} allowDecimals={false} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} width={52} />
                     <RechartsTooltip content={<CustomTooltip />} cursor={{ fill: alpha(theme.palette.primary.main, 0.08) }} />
                     <Bar dataKey="produced" radius={[3, 3, 0, 0]} isAnimationActive>
                       {chartData.map((entry, i) => (
