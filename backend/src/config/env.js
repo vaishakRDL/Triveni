@@ -142,6 +142,19 @@ const env = {
     reconnectPeriodMs: parseInt(process.env.MQTT_RECONNECT_PERIOD_MS || '5000', 10),
   },
 
+  // AI Assistant (chatbot.service.js). Always works with its built-in rule engine; with AI on, Claude
+  // writes the answers from the same live data. AI turns on automatically when ANTHROPIC_API_KEY is
+  // set; set CHATBOT_AI_ENABLED=true to use an `ant auth login` profile instead, or =false to force
+  // the offline rule engine even with a key present.
+  chatbot: {
+    aiEnabled:
+      process.env.CHATBOT_AI_ENABLED !== undefined && process.env.CHATBOT_AI_ENABLED !== ''
+        ? process.env.CHATBOT_AI_ENABLED === 'true'
+        : !!process.env.ANTHROPIC_API_KEY,
+    model: process.env.CHATBOT_MODEL || 'claude-opus-5-5',
+    timeoutMs: parseInt(process.env.CHATBOT_TIMEOUT_MS || '60000', 10),
+  },
+
   // JSON Data mode - the alternative to MQTT for production readings (see
   // jsonDataSource.service.js), polling raw_data for unprocessed rows instead of subscribing to
   // the broker. batchSize also controls how eagerly a backlog drains: a full batch means there's

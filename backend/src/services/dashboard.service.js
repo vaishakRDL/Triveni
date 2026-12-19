@@ -82,6 +82,7 @@ async function getMachineLiveStatus() {
     const oee = oeeByMachine.get(r.id);
     const targetQty = oee?.targetQty ?? 0;
     const producedQty = oee?.producedQty ?? 0;
+    const producedWeight = oee?.producedWeight ?? 0; // kg - comparable with targetQty (planned kg)
     const downtimeMinutes = Math.max(0, Math.round(Number(r.downtime_minutes) || 0));
     const runtimeMinutes = dayRuntimeByMachine.get(r.id)?.runningMinutes ?? 0;
     // Capped at 100% - overproduction is valid data, but this is a bounded completion metric.
@@ -110,6 +111,7 @@ async function getMachineLiveStatus() {
       activeDowntimeStartedAt: r.active_downtime_started_at,
       targetQty,
       producedQty,
+      producedWeight,
       efficiencyPercent,
       // null when there's no shift covering right now (a gap between shifts) - otherwise the
       // machine's real Availability x Performance x Quality OEE for the shift in progress.

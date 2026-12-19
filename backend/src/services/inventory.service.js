@@ -11,6 +11,7 @@ const { parsePagination, buildMeta } = require('../utils/pagination');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
 const { pickDimensions } = require('../utils/dimensions');
+const { acceptedWeight } = require('../utils/producedWeight');
 
 /**
  * Posts a Quality Report's accepted quantity into Finished Goods stock - the one and only writer
@@ -27,7 +28,16 @@ async function postQualityAcceptance(inspection, req, connection) {
   if (!location) throw ApiError.internal('No active warehouse location is configured for Finished Goods receipts');
 
   const lot = await qualityInspectionRepository.findMachinePlanningRow(inspection.machine_planning_id, connection);
-  const quantity = Number(inspection.quantity_accepted);
+  // Stock is counted in KG: the accepted Sheets / Slits converted with the lot's own weight formula.
+  // The Sheets / Slits count is kept on the transaction (pieces) for reference.
+  const pieces = Number(inspection.quantity_accepted);
+  const weight = acceptedWeight(inspection);
+  if (!(weight > 0)) {
+    throw ApiError.badRequest(
+      'The accepted weight (kg) cannot be calculated for this lot - check its Thick / Width / Length (sheets) or Coil Info (slits) first'
+    );
+  }
+  const quantity = Math.round(weight * 100) / 100;
 
   const transactionNo = await generateNo(connection, 'INV');
   const transactionId = await inventoryTransactionRepository.insert(
@@ -38,6 +48,7 @@ async function postQualityAcceptance(inspection, req, connection) {
       ...pickDimensions(inspection),
       lotNo: inspection.lot_no,
       quantity,
+      pieces,
       warehouseId: location.warehouse_id,
       locationId: location.id,
       productionOrderId: lot?.order_id ?? null,

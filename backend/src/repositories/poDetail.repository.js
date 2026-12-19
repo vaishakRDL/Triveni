@@ -1,4 +1,5 @@
 const { pool } = require('../config/database');
+const qualityInspectionRepository = require('./qualityInspection.repository');
 const { withProducedWeight } = require('../utils/producedWeight');
 
 // item_code is free text straight from the Excel row - there's no items-master join or FK backing
@@ -272,6 +273,7 @@ async function resetProduction(id, connection = pool) {
      WHERE id = :id`,
     { id }
   );
+  await qualityInspectionRepository.syncOpenProducedQty(id, connection);
 }
 
 async function assignToMachine(id, { machineId, scheduleDate, shiftId }, connection) {
@@ -322,6 +324,7 @@ async function applyMqttProducedQty({ id, prodQty, complete }, connection = pool
      WHERE id = :id AND production_status = 'RUNNING' AND :prodQty >= produced_qty`,
     { id, prodQty, complete: complete ? 1 : 0 }
   );
+  if (result.affectedRows > 0) await qualityInspectionRepository.syncOpenProducedQty(id, connection);
   return result.affectedRows > 0;
 }
 
@@ -351,10 +354,17 @@ async function updateProducedQty(id, producedQty, complete, connection = pool) {
      SET produced_qty = :producedQty,
          production_start_at = COALESCE(production_start_at, NOW()),
          production_end_at = IF(production_status IN ('RUNNING', 'NOT_STARTED') AND :complete, NOW(), production_end_at),
-         production_status = IF(production_status IN ('RUNNING', 'STOPPED', 'NOT_STARTED') AND :complete, 'COMPLETED', production_status)
+         production_status = CASE
+           WHEN production_status IN ('RUNNING', 'STOPPED', 'NOT_STARTED') AND :complete THEN 'COMPLETED'
+           -- A correction on a Completed row that no longer reaches the planned weight re-opens it as
+           -- STOPPED (timer stays frozen at its end time; the operator can Resume or correct again).
+           WHEN production_status = 'COMPLETED' AND NOT :complete THEN 'STOPPED'
+           ELSE production_status
+         END
      WHERE id = :id`,
     { id, producedQty, complete: complete ? 1 : 0 }
   );
+  await qualityInspectionRepository.syncOpenProducedQty(id, connection);
 }
 
 async function updateCoilInfo(id, { coilNo, grade, coilSize, coilWt }, connection = pool) {

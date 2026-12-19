@@ -42,6 +42,9 @@ const PERMISSIONS = {
   MASTER_DATA_MANAGE: 'master_data.manage',
   SYSTEM_SETTINGS_VIEW: 'system_settings.view',
   SYSTEM_SETTINGS_MANAGE: 'system_settings.manage',
+  REPORT_VIEW: 'report.view',
+  COIL_VIEW: 'coil.view',
+  COIL_MANAGE: 'coil.manage',
 };
 
 const MACHINE_STATUS = {

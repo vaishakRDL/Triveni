@@ -35,10 +35,10 @@ const BASE_SELECT = `
 async function insert(data, connection) {
   const [result] = await connection.query(
     `INSERT INTO inventory_transactions
-       (transaction_no, transaction_type, item_code, thick, width, length, lot_no, quantity, warehouse_id, location_id,
+       (transaction_no, transaction_type, item_code, thick, width, length, lot_no, quantity, pieces, warehouse_id, location_id,
         production_order_id, quality_inspection_id, machine_id, reference_type, reference_id, remarks, created_by)
      VALUES
-       (:transactionNo, :transactionType, :itemCode, :thick, :width, :length, :lotNo, :quantity, :warehouseId, :locationId,
+       (:transactionNo, :transactionType, :itemCode, :thick, :width, :length, :lotNo, :quantity, :pieces, :warehouseId, :locationId,
         :productionOrderId, :qualityInspectionId, :machineId, :referenceType, :referenceId, :remarks, :createdBy)`,
     {
       transactionNo: data.transactionNo,
@@ -47,6 +47,7 @@ async function insert(data, connection) {
       ...pickDimensions(data),
       lotNo: data.lotNo || '',
       quantity: data.quantity,
+      pieces: data.pieces ?? null,
       warehouseId: data.warehouseId,
       locationId: data.locationId,
       productionOrderId: data.productionOrderId ?? null,

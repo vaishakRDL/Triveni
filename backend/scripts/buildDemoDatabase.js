@@ -149,7 +149,16 @@ async function cloneSchemaAndMasters(conn) {
     const [[row]] = await conn.query(`SHOW CREATE TABLE \`${SRC_DB}\`.\`${t}\``);
     await conn.query(row['Create Table'].replace(/ AUTO_INCREMENT=\d+/, ''));
     if (!GENERATED_TABLES.has(t)) {
-      await conn.query(`INSERT INTO \`${DEMO_DB}\`.\`${t}\` SELECT * FROM \`${SRC_DB}\`.\`${t}\``);
+      // Name the columns explicitly, skipping generated ones (e.g. items.thick_k) - the database
+      // computes those itself and rejects an explicit value, so SELECT * can't be used.
+      const [cols] = await conn.query(
+        `SELECT column_name AS c FROM information_schema.columns
+         WHERE table_schema = ? AND table_name = ? AND (generation_expression IS NULL OR generation_expression = '') AND extra NOT LIKE '%GENERATED%'
+         ORDER BY ordinal_position`,
+        [SRC_DB, t]
+      );
+      const list = cols.map(({ c }) => `\`${c}\``).join(', ');
+      await conn.query(`INSERT INTO \`${DEMO_DB}\`.\`${t}\` (${list}) SELECT ${list} FROM \`${SRC_DB}\`.\`${t}\``);
       copied += 1;
     }
   }
@@ -1097,9 +1106,13 @@ async function generate(conn, m) {
   for (const ins of inspections) {
     if (!ins.released_at) continue;
     const l = ins.l;
-    const key = { item_code: l.p.item.item_code, size: l.p.size, lot_no: l.lotNo };
-    const qty = Number(ins.quantity_accepted);
-    events.push({ type: 'RECEIPT', at: ins.released_at, key, qty, ins, l });
+    // Stock is counted in KG (migration 064): accepted Sheets / Slits x this lot's weight per piece,
+    // same formula a real release uses; the count itself rides along as `pieces` on the receipt.
+    const pieces = Number(ins.quantity_accepted);
+    const qty = computeProducedWeight({ machine_type: l.machine.machine_type, ...dims(l.p.size), coil_size: l.coil.coilSize, coil_wt: l.coil.coilWt, produced_qty: pieces });
+    if (!(qty > 0)) continue;
+    const key = { item_code: l.p.item.item_code, size: l.p.size, lot_no: l.lotNo, wpp: qty / pieces };
+    events.push({ type: 'RECEIPT', at: ins.released_at, key, qty, pieces, ins, l });
     let loc = m.defaultLocationId;
     const bay = m.bays[l.machine.kind];
     if (bay && chance(0.65)) {
@@ -1133,7 +1146,7 @@ async function generate(conn, m) {
   const tx = (type, at, k, qty, loc, extra = {}) =>
     itRows.push({
       transaction_no: nums.next('INV', at), transaction_type: type, item_code: k.item_code, ...dims(k.size), lot_no: k.lot_no,
-      quantity: Number(qty).toFixed(2), warehouse_id: m.warehouseId, location_id: loc, production_order_id: extra.orderId ?? null,
+      quantity: Number(qty).toFixed(2), pieces: extra.pieces != null ? Number(extra.pieces).toFixed(2) : null, warehouse_id: m.warehouseId, location_id: loc, production_order_id: extra.orderId ?? null,
       quality_inspection_id: extra.qiId ?? null, machine_id: extra.machineId ?? null, reference_type: extra.refType ?? null,
       reference_id: extra.refId ?? null, remarks: extra.remarks ?? null, created_by: extra.by ?? m.adminId, created_at: fmtDt(at),
     });
@@ -1143,7 +1156,7 @@ async function generate(conn, m) {
       b.available += e.qty;
       setBal(b, e.at);
       tx('QUALITY_ACCEPTANCE', e.at, e.key, e.qty, m.defaultLocationId, {
-        orderId: e.l.orderId, qiId: e.ins.id, machineId: e.l.machine.id, refType: 'QUALITY_INSPECTION', refId: e.ins.id,
+        orderId: e.l.orderId, qiId: e.ins.id, machineId: e.l.machine.id, refType: 'QUALITY_INSPECTION', refId: e.ins.id, pieces: e.pieces,
         remarks: `Quality acceptance for inspection ${qiRows[e.ins.id - 1].inspection_no}`, by: e.ins.inspector_id,
       });
     } else if (e.type === 'TRANSFER') {
@@ -1201,7 +1214,8 @@ async function generate(conn, m) {
   inStore.slice(2, 4).forEach((b, i) => {
     const at = afterLastMove(b, randInt(200, 400));
     const out = i === 0;
-    const qty = out ? 2 : 1;
+    // 2 sheets damaged / 1 sheet found - in KG at the lot's weight per piece.
+    const qty = Math.round((out ? 2 : 1) * b.wpp * 100) / 100;
     b.available += out ? -qty : qty;
     setBal(b, at);
     const adjNo = nums.next('ADJ', at);

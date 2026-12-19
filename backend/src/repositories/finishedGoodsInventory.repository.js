@@ -113,7 +113,12 @@ async function getBatchStock({ itemCode, lotNo, ...dimensionFilter } = {}) {
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.query(
-    `SELECT fgi.*, w.warehouse_code, w.warehouse_name, wl.location_code, wl.location_name
+    `SELECT fgi.*, w.warehouse_code, w.warehouse_name, wl.location_code, wl.location_name,
+            -- Reference only (stock itself is KG): Sheets / Slits released to stock for this lot.
+            (SELECT SUM(it.pieces) FROM inventory_transactions it
+              WHERE it.transaction_type = 'QUALITY_ACCEPTANCE' AND it.item_code = fgi.item_code
+                AND it.thick <=> fgi.thick AND it.width <=> fgi.width AND it.length <=> fgi.length
+                AND it.lot_no = fgi.lot_no) AS released_pieces
      FROM finished_goods_inventory fgi
      JOIN warehouses w ON w.id = fgi.warehouse_id
      JOIN warehouse_locations wl ON wl.id = fgi.location_id

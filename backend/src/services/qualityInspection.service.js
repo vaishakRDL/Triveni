@@ -9,6 +9,7 @@ const externalProducedQtySync = require('./externalProducedQtySync.service');
 const { generateInspectionNo } = require('../utils/qualityInspectionNoGenerator');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 const ApiError = require('../utils/ApiError');
+const { acceptedWeight } = require('../utils/producedWeight');
 const auditService = require('./audit.service');
 
 // A report can only be edited (parameters/defects/decision) while it's actively being worked -
@@ -34,12 +35,24 @@ async function assembleDetail(inspection) {
   return { ...inspection, parameterResults, defects, statusHistory, capa };
 }
 
-async function getById(id) {
+/** Loads an inspection, first bringing a still-open report's Produced Sheets / Slits up to the
+ * lot's latest produced_qty (see qualityInspectionRepository.syncOpenProducedQty). */
+async function findCurrent(id) {
   const inspection = await qualityInspectionRepository.findById(id);
+  if (inspection && EDITABLE_STATUSES.has(inspection.status) && inspection.machine_planning_id) {
+    const changed = await qualityInspectionRepository.syncOpenProducedQty(inspection.machine_planning_id);
+    if (changed) return qualityInspectionRepository.findById(id);
+  }
+  return inspection;
+}
+
+async function getById(id) {
+  const inspection = await findCurrent(id);
   if (!inspection) throw ApiError.notFound('Quality inspection not found');
   const detail = await assembleDetail(inspection);
   // Lets the inspection screen hide the external-sync banner/Retry when the flag is off.
-  return { ...detail, ext_sync_enabled: externalProducedQtySync.isEnabled() };
+  // accepted_weight: KG the accepted Sheets / Slits add to stock on release (stock is in KG).
+  return { ...detail, accepted_weight: acceptedWeight(inspection), ext_sync_enabled: externalProducedQtySync.isEnabled() };
 }
 
 async function list(query) {
@@ -223,7 +236,7 @@ async function removeDefect(defectRowId, req) {
  * corrective/preventive action fields are supplied.
  */
 async function recordDecision(inspectionId, data, req) {
-  const inspection = await qualityInspectionRepository.findById(inspectionId);
+  const inspection = await findCurrent(inspectionId);
   if (!inspection) throw ApiError.notFound('Quality inspection not found');
   assertEditable(inspection);
 
@@ -327,6 +340,13 @@ async function releaseToInventory(inspectionId, req) {
 
   const qty = Number(inspection.quantity_accepted);
   if (!qty || qty <= 0) throw ApiError.badRequest('There is no accepted quantity to release');
+  // Stock is counted in KG - refuse up front (nothing posted) if the weight can't be calculated.
+  const weight = acceptedWeight(inspection);
+  if (!(weight > 0)) {
+    throw ApiError.badRequest(
+      'The accepted weight (kg) cannot be calculated for this lot - check its Thick / Width / Length (sheets) or Coil Info (slits) before releasing'
+    );
+  }
 
   let transaction;
   await withTransaction(async (connection) => {
@@ -340,7 +360,7 @@ async function releaseToInventory(inspectionId, req) {
     action: 'RELEASE',
     module: 'quality_inspection',
     recordId: inspectionId,
-    newValue: { itemCode: inspection.item_code, thick: inspection.thick, width: inspection.width, length: inspection.length, quantityReleased: qty, transactionNo: transaction.transaction_no },
+    newValue: { itemCode: inspection.item_code, thick: inspection.thick, width: inspection.width, length: inspection.length, quantityReleased: qty, weightReleasedKg: Number(transaction.quantity), transactionNo: transaction.transaction_no },
   });
 
   // The stock release is committed at this point. Reporting Produced Qty to the external system

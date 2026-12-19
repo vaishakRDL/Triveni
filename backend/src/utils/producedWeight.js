@@ -95,4 +95,12 @@ function withInspectionWeight(rowOrRows) {
   };
 }
 
-module.exports = { computeProducedWeight, withProducedWeight, withInspectionWeight, reachesPlannedQty, parseSize };
+/** KG for an inspection's accepted Sheets / Slits - what a Quality release adds to Finished Goods
+ * stock (stock is counted in KG). Same formula and the inspection's own snapshot (dimensions, coil
+ * info, machine_type); null when it can't be calculated. */
+function acceptedWeight(inspection) {
+  if (!inspection) return null;
+  return computeProducedWeight({ ...inspection, produced_qty: inspection.quantity_accepted });
+}
+
+module.exports = { computeProducedWeight, withProducedWeight, withInspectionWeight, reachesPlannedQty, parseSize, acceptedWeight };
