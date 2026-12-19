@@ -29,5 +29,8 @@ router.use('/inventory', require('./inventory.routes'));
 router.use('/warehouses', require('./warehouses.routes'));
 router.use('/system-settings', require('./systemSettings.routes'));
 router.use('/raw-data', require('./rawData.routes'));
+router.use('/reports', require('./reports.routes'));
+router.use('/coils', require('./coils.routes'));
+router.use('/chatbot', require('./chatbot.routes'));
 
 module.exports = router;

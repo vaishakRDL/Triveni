@@ -42,9 +42,10 @@ const COLUMNS = [
   { header: 'Coil Size', width: 14, value: (r) => r.coil_size || '' },
   { header: 'Coil Wt', width: 12, value: (r) => (r.coil_wt != null ? Number(r.coil_wt) : null) },
   { header: 'Location', width: 22, value: (r) => `${r.warehouse_code} / ${r.location_code}` },
-  { header: 'In', width: 12, value: (r) => (Number(r.qty_in) > 0 ? Number(r.qty_in) : null) },
-  { header: 'Out', width: 12, value: (r) => (Number(r.qty_out) > 0 ? Number(r.qty_out) : null) },
-  { header: 'Balance', width: 14, value: (r) => Number(r.running_balance) },
+  { header: 'Sheets / Slits (Nos)', width: 13, value: (r) => (r.pieces != null ? Number(r.pieces) : null) },
+  { header: 'In (kg)', width: 12, value: (r) => (Number(r.qty_in) > 0 ? Number(r.qty_in) : null) },
+  { header: 'Out (kg)', width: 12, value: (r) => (Number(r.qty_out) > 0 ? Number(r.qty_out) : null) },
+  { header: 'Balance (kg)', width: 14, value: (r) => Number(r.running_balance) },
 ];
 
 /**

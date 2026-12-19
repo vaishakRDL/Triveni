@@ -114,6 +114,25 @@ async function findByMachinePlanningIdAndStage(machinePlanningId, stage, connect
   return withInspectionWeight(rows[0]) || null;
 }
 
+/** Keeps the Produced Sheets / Slits on a lot's still-open inspection reports (FPI / LPI that are
+ * Under Inspection or on Hold - no decision recorded yet) equal to the lot's latest produced_qty,
+ * so the report shows - and the decision is validated against - the current figure rather than
+ * the one snapshotted when it was started. Reports that already have a decision keep their
+ * recorded quantity. Called whenever produced_qty changes (poDetail.repository) and before an open
+ * report is read / decided (qualityInspection.service). Returns the number of reports updated. */
+async function syncOpenProducedQty(machinePlanningId, connection = pool) {
+  const [result] = await connection.query(
+    `UPDATE quality_inspections qi
+     JOIN machine_planning mp ON mp.id = qi.machine_planning_id
+     SET qi.quantity_produced = mp.produced_qty
+     WHERE qi.machine_planning_id = :machinePlanningId
+       AND qi.status IN ('UNDER_INSPECTION', 'HOLD')
+       AND NOT (qi.quantity_produced <=> mp.produced_qty)`,
+    { machinePlanningId }
+  );
+  return result.affectedRows;
+}
+
 async function findById(id, connection = pool) {
   const [rows] = await connection.query(`${BASE_SELECT} WHERE qi.id = :id`, { id });
   return withInspectionWeight(rows[0]) || null;
@@ -468,6 +487,7 @@ async function sumQualityForMachineShift(machineId, windowStart, windowEnd) {
 }
 
 module.exports = {
+  syncOpenProducedQty,
   findPendingInspectionQueue,
   countPendingInspections,
   findMachinePlanningRow,

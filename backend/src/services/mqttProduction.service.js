@@ -1,3 +1,4 @@
+const coilStockService = require('./coilStock.service');
 const poDetailRepository = require('../repositories/poDetail.repository');
 const machineRepository = require('../repositories/machine.repository');
 const auditService = require('./audit.service');
@@ -75,6 +76,8 @@ async function processMessage(rawMessage) {
     return true;
   }
 
+  // A reading that completes (or changes) the line moves coil consumption with it.
+  await coilStockService.syncLineConsumptionSafe(activeRow.id);
   const updated = await poDetailRepository.findById(activeRow.id);
   const justCompleted = updated.production_status === 'COMPLETED' && activeRow.production_status === 'RUNNING';
 

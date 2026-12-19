@@ -87,9 +87,9 @@ const FIELD_SOURCES = {
   inspection_type: { label: 'Inspection Type', resolve: (ctx) => ctx.inspection.inspection_type },
   sample_size: { label: 'Sample Size', resolve: (ctx) => ctx.inspection.sample_size },
   attempt_no: { label: 'Attempt No.', resolve: (ctx) => ctx.inspection.attempt_no },
-  quantity_produced: { label: 'Produced Sheets / Slits', resolve: (ctx) => ctx.inspection.quantity_produced },
+  quantity_produced: { label: 'Produced Sheets / Slits (Nos)', resolve: (ctx) => ctx.inspection.quantity_produced },
   produced_weight: {
-    label: 'Produced Weight (kg)',
+    label: 'Produced Weight (KG)',
     resolve: (ctx) => (ctx.inspection.produced_weight != null ? Number(ctx.inspection.produced_weight).toFixed(2) : null),
   },
   quantity_accepted: { label: 'Quantity Accepted', resolve: (ctx) => ctx.inspection.quantity_accepted },

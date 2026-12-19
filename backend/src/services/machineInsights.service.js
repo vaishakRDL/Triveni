@@ -5,6 +5,7 @@ const downtimeLogRepository = require('../repositories/downtimeLog.repository');
 const auditLogRepository = require('../repositories/auditLog.repository');
 const qualityInspectionRepository = require('../repositories/qualityInspection.repository');
 const ApiError = require('../utils/ApiError');
+const { computeProducedWeight } = require('../utils/producedWeight');
 const { MACHINE_STATUS } = require('../config/constants');
 
 // The one downtime reason that represents changeover/setup rather than an actual stoppage - see
@@ -129,6 +130,10 @@ async function computeRuntimeForWindow(machineId, windowStart, windowEnd, now, p
   const planRows = await poDetailRepository.findByMachineActualWindow(machineId, windowStart, windowEnd);
   let runningMinutes = 0;
   let producedQty = 0;
+  // Produced in kg (same formula as everywhere else - utils/producedWeight.js), so Produced can be
+  // shown against Target, which is planned in kg. producedQty stays the sheets/slits count that
+  // Performance/OEE are based on.
+  let producedWeight = 0;
   let actualTargetQty = 0;
   for (const row of planRows) {
     const start = toDate(row.production_start_at);
@@ -137,6 +142,7 @@ async function computeRuntimeForWindow(machineId, windowStart, windowEnd, now, p
     const clippedEnd = end > elapsedEnd ? elapsedEnd : end;
     if (clippedEnd > clippedStart) runningMinutes += minutesBetween(clippedStart, clippedEnd);
     producedQty += Number(row.produced_qty) || 0;
+    producedWeight += computeProducedWeight(row) || 0;
     actualTargetQty += Number(row.quantity) || 0;
   }
   runningMinutes = Math.round(runningMinutes);
@@ -162,6 +168,7 @@ async function computeRuntimeForWindow(machineId, windowStart, windowEnd, now, p
     downtimeMinutes,
     setupMinutes,
     producedQty,
+    producedWeight: Math.round(producedWeight * 100) / 100,
     targetQty,
   };
 }
@@ -188,6 +195,7 @@ async function computeDayRuntimeAnalytics(machineId, scheduleDate, now) {
 async function computeProductionTrend(machineId, dayWindowStart, dayWindowEnd, scheduleDate, now, machine) {
   const todaysRows = await poDetailRepository.findByMachineActualWindow(machineId, dayWindowStart, dayWindowEnd);
   const rowIds = todaysRows.map((r) => r.id);
+  const rowById = new Map(todaysRows.map((r) => [String(r.id), r]));
   const trail = rowIds.length
     ? await auditLogRepository.findProducedQtyTrail(rowIds, `${scheduleDate} 00:00:00`, `${scheduleDate} 23:59:59`)
     : [];
@@ -217,7 +225,10 @@ async function computeProductionTrend(machineId, dayWindowStart, dayWindowEnd, s
     if (delta <= 0) continue;
 
     const hour = toDate(entry.created_at).getHours();
-    hourlyDeltas.set(hour, (hourlyDeltas.get(hour) || 0) + delta);
+    // Shown in kg (same formula as everywhere else) so it reads against the kg target.
+    const row = rowById.get(String(entry.record_id));
+    const kg = row ? computeProducedWeight({ ...row, machine_type: row.machine_type ?? machine.machine_type, produced_qty: delta }) || 0 : 0;
+    hourlyDeltas.set(hour, (hourlyDeltas.get(hour) || 0) + kg);
   }
 
   const currentHour = now.getHours();
@@ -229,7 +240,7 @@ async function computeProductionTrend(machineId, dayWindowStart, dayWindowEnd, s
   const totalProduced = hourly.reduce((sum, p) => sum + p.produced, 0);
   const averageRatePerHour = hourly.length ? Math.round((totalProduced / hourly.length) * 10) / 10 : 0;
 
-  return { hourly, averageRatePerHour, targetRatePerHour: Number(machine.production_rate) || 0 };
+  return { hourly, averageRatePerHour };
 }
 
 /**
@@ -543,11 +554,23 @@ async function getTodayProductionTrend(machineId, now, machine) {
   const { windowStart: dayStart, windowEnd: dayEnd } = dayWindow(scheduleDate);
   const trend = await computeProductionTrend(machineId, dayStart, dayEnd, scheduleDate, now, machine);
   const currentHour = now.getHours();
+  // Target (kg/hr) = the current shift's planned kg spread over the shift's hours - the rate needed
+  // to meet the plan. 0 between shifts.
+  const shifts = await shiftRepository.findAll({ activeOnly: true });
+  const currentShift = resolveCurrentShift(shifts, now);
+  let targetRatePerHour = 0;
+  if (currentShift) {
+    const { windowStart, windowEnd } = shiftWindow(scheduleDate, currentShift);
+    const shiftHours = minutesBetween(toDate(windowStart), toDate(windowEnd)) / 60;
+    const planned = await poDetailRepository.findByMachine({ machineId, scheduleDate, shiftId: currentShift.id });
+    const plannedKg = planned.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
+    targetRatePerHour = shiftHours > 0 ? Math.round(plannedKg / shiftHours) : 0;
+  }
 
   const chart = trend.hourly.map((h) => ({
     label: h.hour,
     produced: h.produced,
-    target: trend.targetRatePerHour,
+    target: targetRatePerHour,
     isCurrent: Number(h.hour.slice(0, 2)) === currentHour,
   }));
   const totalProduced = chart.reduce((sum, c) => sum + c.produced, 0);
@@ -581,7 +604,7 @@ async function getWeeklyProductionTrend(machineId, now) {
     const bucketDate = start < weekStart ? weekStart : start;
     const dayIdx = Math.round((startOfDay(bucketDate).getTime() - weekStart.getTime()) / DAY_MS);
     if (dayIdx >= 0 && dayIdx < 7) {
-      producedByDay[dayIdx] += Number(row.produced_qty) || 0;
+      producedByDay[dayIdx] += computeProducedWeight(row) || 0; // kg, against the kg target
       targetByDay[dayIdx] += Number(row.quantity) || 0;
     }
   }
@@ -621,7 +644,7 @@ async function getMonthlyProductionTrend(machineId, now) {
     const start = toDate(row.production_start_at);
     const bucketDate = start < monthStart ? monthStart : start;
     const weekIdx = Math.floor((bucketDate.getDate() - 1) / 7);
-    producedByWeek[weekIdx] += Number(row.produced_qty) || 0;
+    producedByWeek[weekIdx] += computeProducedWeight(row) || 0; // kg, against the kg target
     targetByWeek[weekIdx] += Number(row.quantity) || 0;
   }
 
@@ -717,8 +740,10 @@ async function getMachineInsights(machineId) {
   // not the whole day - "Live" means "what this shift has done so far", the same figures
   // shiftPerformance already computes per shift, just surfaced as this page's headline numbers.
   // Zero/blank (not an error) during a gap between shifts, same as OEE below.
+  // All in kg: Produced is the produced weight, Target the planned kg (producedSheets kept for reference).
   const targetQty = currentShiftRuntime?.targetQty ?? 0;
-  const producedQty = currentShiftRuntime?.producedQty ?? 0;
+  const producedQty = currentShiftRuntime?.producedWeight ?? 0;
+  const producedSheets = currentShiftRuntime?.producedQty ?? 0;
   const remainingQty = Math.max(0, targetQty - producedQty);
   // Capped at 100% - overproduction (producedQty > targetQty) is valid data, but Efficiency is a
   // bounded 0-100% completion metric, not an unbounded surplus indicator (that's what the
@@ -728,9 +753,10 @@ async function getMachineInsights(machineId) {
   // Prefer the actual observed rate for the shift in progress; fall back to the machine's
   // configured rate when there isn't yet enough running time this shift to divide by (avoids a
   // wild divide-by-near-zero spike right after a shift starts).
-  let currentRatePerHour = Number(machine.production_rate) || 0;
+  // kg per running hour this shift; needs a few minutes of running time to be meaningful.
+  let currentRatePerHour = 0;
   if (currentShift && currentShiftRuntime.runningMinutes >= 5) {
-    currentRatePerHour = Math.round((currentShiftRuntime.producedQty / (currentShiftRuntime.runningMinutes / 60)) * 10) / 10;
+    currentRatePerHour = Math.round((currentShiftRuntime.producedWeight / (currentShiftRuntime.runningMinutes / 60)) * 10) / 10;
   }
 
   const oee = currentShift ? await computeOee(machineId, scheduleDate, currentShift, currentShiftRuntime, machine) : null;
@@ -758,9 +784,10 @@ async function getMachineInsights(machineId) {
         shiftCode: shift.shift_code,
         shiftName: shift.shift_name,
         isCurrent: shift.id === currentShift?.id,
-        targetQty: runtime.targetQty,
-        producedQty: runtime.producedQty,
-        efficiencyPercent: runtime.targetQty > 0 ? clampPercent(Math.round((runtime.producedQty / runtime.targetQty) * 1000) / 10) : 0,
+        targetQty: runtime.targetQty, // kg
+        producedQty: runtime.producedWeight, // kg
+        producedSheets: runtime.producedQty,
+        efficiencyPercent: runtime.targetQty > 0 ? clampPercent(Math.round((runtime.producedWeight / runtime.targetQty) * 1000) / 10) : 0,
         // Runtime = actually running only (Idle - machine on, no work assigned/running - is a
         // separate loss bucket, same treatment computeOee's Availability already gives it above;
         // folding Idle into Runtime here made this card overstate how much a shift really ran).
@@ -778,7 +805,7 @@ async function getMachineInsights(machineId) {
       machineType: machine.machine_type,
       status: deriveLiveStatus(machine.status, hasActiveProduction),
     },
-    liveProduction: { producedQty, targetQty, remainingQty, efficiencyPercent, currentRatePerHour, estimatedCompletion },
+    liveProduction: { producedQty, producedSheets, targetQty, remainingQty, efficiencyPercent, currentRatePerHour, estimatedCompletion },
     runtimeAnalytics: {
       shift: currentShift ? { id: currentShift.id, code: currentShift.shift_code, name: currentShift.shift_name } : null,
       ...(currentShiftRuntime || { elapsedMinutes: 0, runningMinutes: 0, idleMinutes: 0, downtimeMinutes: 0, setupMinutes: 0 }),
@@ -826,6 +853,7 @@ async function getLiveOeeForMachines(machines) {
           // (was previously a whole-day total sourced separately in dashboard.repository.js, which
           // kept showing a finished earlier shift's numbers after the machine sat idle all shift).
           producedQty: runtime.producedQty,
+          producedWeight: runtime.producedWeight,
           targetQty: runtime.targetQty,
         },
       ];
@@ -855,4 +883,8 @@ module.exports = {
   getProductionTrendForPeriod,
   clampPercent,
   deriveLiveStatus,
+  // Shared with the Reports module (report.service.js) so its shift windows and Setup split are
+  // exactly the Dashboard's.
+  shiftWindow,
+  SETUP_REASON_NAME,
 };

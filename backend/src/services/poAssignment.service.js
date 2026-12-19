@@ -4,6 +4,9 @@ const poOrderRepository = require('../repositories/poOrder.repository');
 const machineRepository = require('../repositories/machine.repository');
 const shiftRepository = require('../repositories/shift.repository');
 const downtimeLogRepository = require('../repositories/downtimeLog.repository');
+const qualityInspectionRepository = require('../repositories/qualityInspection.repository');
+const logger = require('../utils/logger');
+const coilStockService = require('./coilStock.service');
 const ApiError = require('../utils/ApiError');
 const { reachesPlannedQty } = require('../utils/producedWeight');
 const auditService = require('./audit.service');
@@ -237,6 +240,7 @@ async function resetProduction(id, req) {
   });
 
   const updated = await poDetailRepository.findById(id);
+  await coilStockService.syncLineConsumptionSafe(id, { userId: req?.user?.id });
   websocketService.emitProductionUpdate(updated);
   return updated;
 }
@@ -249,8 +253,17 @@ async function resetProduction(id, req) {
 async function updateProducedQty(id, producedQty, req) {
   const row = await poDetailRepository.findById(id);
   if (!row) throw ApiError.notFound('Machine planning row not found');
+  // Produced Qty stays correctable after completion - except once the lot's Last Piece Inspection has
+  // been released to inventory: stock (kg) has been posted and the external system updated from
+  // that quantity, so changing it here would leave them out of step.
+  const lpi = await qualityInspectionRepository.findByMachinePlanningIdAndStage(id, 'LPI');
+  if (lpi?.released_to_inventory) {
+    throw ApiError.badRequest(`This lot was already released to inventory (${lpi.inspection_no}) - Produced Qty can no longer be changed`);
+  }
 
   await poDetailRepository.updateProducedQty(id, producedQty, reachesPlannedQty(row, producedQty));
+  // Completion / correction / reopening -> coil consumption follows the line's produced weight.
+  await coilStockService.syncLineConsumptionSafe(id, { userId: req?.user?.id });
   const updated = await poDetailRepository.findById(id);
   await auditService.fromRequest(req, {
     action: 'UPDATE',
@@ -271,6 +284,14 @@ async function updateCoilInfo(id, coilInfo, req) {
   if (!row) throw ApiError.notFound('Machine planning row not found');
 
   await poDetailRepository.updateCoilInfo(id, coilInfo);
+  // Coil stock: find or create the coil (Coil Wt = opening stock for a new coil) and link it to the
+  // line; a coil change on a completed line moves its consumption to the new coil.
+  try {
+    await coilStockService.mapCoilToLine(row, coilInfo, req?.user?.id);
+  } catch (err) {
+    logger.error('Could not map coil to line', { lineId: id, error: err.message });
+  }
+  await coilStockService.syncLineConsumptionSafe(id, { userId: req?.user?.id });
   await auditService.fromRequest(req, {
     action: 'UPDATE',
     module: 'machine_planning',
