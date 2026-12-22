@@ -10,8 +10,12 @@ const addStock = asyncHandler(async (req, res) => {
   await coilStockService.addAdditionalStock(Number(req.params.id), { weight: req.body.weight, remarks: req.body.remarks }, req.user?.id);
   success(res, { message: 'Stock added', data: await coilReportService.getCoilTrace(req.params.id) });
 });
+const setLocation = asyncHandler(async (req, res) => {
+  await coilStockService.setCoilLocation(Number(req.params.id), req.body.locationId ?? null);
+  success(res, { message: 'Location updated', data: null });
+});
 const exportReport = asyncHandler(async (req, res) => {
   await coilReportService.exportReport(req.query.format, req.query, res);
 });
 
-module.exports = { options, report, trace, addStock, exportReport };
+module.exports = { options, report, trace, addStock, setLocation, exportReport };

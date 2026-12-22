@@ -12,5 +12,6 @@ router.get('/report', requirePermission(PERMISSIONS.COIL_VIEW), controller.repor
 router.get('/report/export', requirePermission(PERMISSIONS.COIL_VIEW), controller.exportReport); // ?format=xlsx | pdf
 router.get('/:id/trace', requirePermission(PERMISSIONS.COIL_VIEW), controller.trace);
 router.post('/:id/additional-stock', requirePermission(PERMISSIONS.COIL_MANAGE), controller.addStock);
+router.patch('/:id/location', requirePermission(PERMISSIONS.COIL_MANAGE), controller.setLocation); // { locationId | null }
 
 module.exports = router;

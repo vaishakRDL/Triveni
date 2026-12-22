@@ -1,5 +1,6 @@
 const { withTransaction } = require('../config/database');
 const coilRepository = require('../repositories/coil.repository');
+const warehouseRepository = require('../repositories/warehouse.repository');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
 const { computeProducedWeight } = require('../utils/producedWeight');
@@ -226,8 +227,23 @@ async function addAdditionalStock(coilId, { weight, remarks }, userId) {
   });
 }
 
+/** Sets (or clears, with null) the warehouse location a coil is stored at. */
+async function setCoilLocation(coilId, locationId) {
+  const coil = await coilRepository.findById(coilId);
+  if (!coil) throw ApiError.notFound('Coil not found');
+  let id = null;
+  if (locationId !== null && locationId !== undefined && locationId !== '') {
+    id = Number(locationId);
+    if (!Number.isInteger(id) || id <= 0) throw ApiError.badRequest('Invalid location');
+    const location = await warehouseRepository.findLocationById(id);
+    if (!location || !location.is_active) throw ApiError.badRequest('Location not found or inactive');
+  }
+  await coilRepository.setLocation(coilId, id);
+}
+
 module.exports = {
   normalizeCoilNo,
+  setCoilLocation,
   ensureCoil,
   mapCoilToLine,
   syncLineConsumption,

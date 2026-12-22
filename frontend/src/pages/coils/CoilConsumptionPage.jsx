@@ -25,7 +25,9 @@ import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import PageHeader from '../../components/common/PageHeader';
 import DataTable from '../../components/common/DataTable';
-import { useCoilOptions, useCoilReport } from '../../hooks/useCoils';
+import { useCoilOptions, useCoilReport, useSetCoilLocation } from '../../hooks/useCoils';
+import { useAuth } from '../../contexts/AuthContext';
+import { PERMISSIONS } from '../../constants';
 import { exportCoilReport } from '../../api/coil.api';
 import { ReportCard, PctBar, fmtNum } from '../reports/reportUi';
 import { CoilStatusChip } from './coilUi';
@@ -80,6 +82,7 @@ const SORTERS = {
   orderCount: (r) => r.orderCount,
   status: (r) => r.status,
   receivedAt: (r) => r.receivedAt || '',
+  location: (r) => r.location || '',
 };
 
 /** Coil Consumption & Tracking report - raw material coil stock, consumption, utilization and
@@ -102,6 +105,9 @@ export default function CoilConsumptionPage() {
   const [traceId, setTraceId] = useState(null);
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState('');
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission(PERMISSIONS.COIL_MANAGE);
+  const locationMutation = useSetCoilLocation();
 
   const allDates = preset === 'all';
   const rangeInvalid = !allDates && (!from || !to || dayjs(to).isBefore(dayjs(from)));
@@ -148,7 +154,7 @@ export default function CoilConsumptionPage() {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = (data?.coils || []).filter(
-      (c) => !q || [c.coilNo, c.grade, c.coilSize, c.status].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+      (c) => !q || [c.coilNo, c.grade, c.coilSize, c.status, c.location].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
     );
     const get = SORTERS[sort.by] || SORTERS.receivedAt;
     const dir = sort.dir === 'ASC' ? 1 : -1;
@@ -249,6 +255,49 @@ export default function CoilConsumptionPage() {
       label: 'Received',
       sortable: true,
       render: (r) => (r.receivedAt ? dayjs(r.receivedAt).format('DD MMM YYYY') : '—'),
+    },
+    {
+      key: 'location',
+      label: 'Location',
+      sortable: true,
+      render: (r) =>
+        canManage ? (
+          // Clicking the row opens the trace dialog, so the picker keeps its clicks to itself.
+          <Box onClick={(e) => e.stopPropagation()}>
+            <TextField
+              select
+              size="small"
+              variant="standard"
+              value={r.locationId ?? ''}
+              disabled={locationMutation.isPending && locationMutation.variables?.id === r.id}
+              onChange={(e) =>
+                locationMutation.mutate(
+                  { id: r.id, locationId: e.target.value === '' ? null : Number(e.target.value) },
+                  { onError: (err) => setExportError(err.response?.data?.message || 'Could not update the location') }
+                )
+              }
+              SelectProps={{ displayEmpty: true }}
+              sx={{ minWidth: 140 }}
+            >
+              <MenuItem value="">
+                <em>Not set</em>
+              </MenuItem>
+              {(options?.locations || []).map((l) => (
+                <MenuItem key={l.id} value={l.id}>
+                  {l.label}
+                </MenuItem>
+              ))}
+              {/* A coil still at a location that was since deactivated keeps showing it. */}
+              {r.locationId && !(options?.locations || []).some((l) => l.id === r.locationId) && (
+                <MenuItem value={r.locationId} disabled>
+                  {r.location}
+                </MenuItem>
+              )}
+            </TextField>
+          </Box>
+        ) : (
+          r.location || '—'
+        ),
     },
   ];
 
