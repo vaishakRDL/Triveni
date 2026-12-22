@@ -126,6 +126,10 @@ async function findLineForSync(lineId, connection) {
   return rows[0] || null;
 }
 
+async function setLocation(id, locationId, connection = pool) {
+  await connection.query(`UPDATE coils SET location_id = :locationId WHERE id = :id`, { id, locationId });
+}
+
 async function setLineCoil(lineId, coilId, connection = pool) {
   await connection.query(`UPDATE machine_planning SET coil_id = :coilId WHERE id = :lineId`, { lineId, coilId });
 }
@@ -183,8 +187,11 @@ async function findReportCoils(f) {
   const { sql, params } = reportWhere(f);
   const [rows] = await pool.query(
     `SELECT c.*, ${REMAINING_SQL} AS remaining_weight,
-       COALESCE(oc.order_count, 0) AS order_count, COALESCE(lc.line_count, 0) AS line_count, la.last_activity_at
+       COALESCE(oc.order_count, 0) AS order_count, COALESCE(lc.line_count, 0) AS line_count, la.last_activity_at,
+       wl.location_code, wl.location_name, w.warehouse_code, w.warehouse_name
      FROM coils c
+     LEFT JOIN warehouse_locations wl ON wl.id = c.location_id
+     LEFT JOIN warehouses w ON w.id = wl.warehouse_id
      LEFT JOIN (
        SELECT cl.coil_id, COUNT(DISTINCT mp.order_id) AS order_count
        FROM (SELECT coil_id, machine_planning_id FROM coil_transactions
@@ -279,6 +286,7 @@ module.exports = {
   lineConsumption,
   findLineForSync,
   setLineCoil,
+  setLocation,
   findReportCoils,
   findDailyConsumption,
   findCoilLines,

@@ -18,6 +18,14 @@ export function useCoilTrace(id) {
   return useQuery({ queryKey: ['coil-trace', id], queryFn: () => api.getCoilTrace(id), enabled: !!id });
 }
 
+export function useSetCoilLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, locationId }) => api.setCoilLocation(id, locationId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['coil-report'] }),
+  });
+}
+
 export function useAddCoilStock(id) {
   const qc = useQueryClient();
   return useMutation({

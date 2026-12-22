@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Alert from '@mui/material/Alert';
+import Autocomplete from '@mui/material/Autocomplete';
 import InputAdornment from '@mui/material/InputAdornment';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -31,17 +32,19 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import SearchIcon from '@mui/icons-material/Search';
 import ManageSearchIcon from '@mui/icons-material/ManageSearch';
+import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import CloseIcon from '@mui/icons-material/Close';
 import SaveIcon from '@mui/icons-material/Save';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
-import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { alpha } from '@mui/material/styles';
 import TopBar from '../components/TopBar';
 import BottomBar from '../components/BottomBar';
-import QrScannerDialog from '../components/QrScannerDialog';
+import BoxedField from '../components/BoxedField';
+import CoilIcon from '../components/CoilIcon';
 import { usePlanningContext } from '../contexts/PlanningContext';
 import {
   useMachines,
@@ -54,6 +57,7 @@ import {
   useUpdateProducedQty,
   useUpdateCoilInfo,
   useLookupCoilInfo,
+  useCoilGrades,
 } from '../hooks/useMachinePlanning';
 import { useProductionSocket } from '../hooks/useProductionSocket';
 import { formatDimensions } from '../utils/dimensions';
@@ -238,25 +242,6 @@ function ProductionTimerCell({ row, disabledStart }) {
   );
 }
 
-/** A coil's QR label might just be the coil number as plain text, or a fuller JSON payload with
- * more fields already on it (grade/size/weight) - support both rather than assuming one. */
-function parseScannedCoil(text) {
-  try {
-    const obj = JSON.parse(text);
-    if (obj && typeof obj === 'object') {
-      return {
-        coilNo: obj.coilNo ?? obj.coil_no ?? null,
-        grade: obj.grade ?? null,
-        coilSize: obj.coilSize ?? obj.coil_size ?? null,
-        coilWt: obj.coilWt ?? obj.coil_wt ?? null,
-      };
-    }
-  } catch {
-    // not JSON - treat the whole scanned string as just the coil number
-  }
-  return { coilNo: text };
-}
-
 // Consolidated from 12 single-fact columns down to 8 - a table this wide simply can't fit on a
 // tablet at any orientation without forcing a horizontal scroll while the operator's also trying
 // to tap Start/enter Produced Qty, which is exactly the "responsiveness in tab[let]" problem this
@@ -359,20 +344,11 @@ function ProducedQtyCell({ row, disabled, disabledReason }) {
 function CoilInfoDialog({ row, onClose }) {
   const mutation = useUpdateCoilInfo();
   const lookup = useLookupCoilInfo();
+  const { data: grades = [] } = useCoilGrades();
   const [coilNo, setCoilNo] = useState(row.coil_no || '');
   const [grade, setGrade] = useState(row.grade || '');
   const [coilSize, setCoilSize] = useState(row.coil_size || '');
   const [coilWt, setCoilWt] = useState(row.coil_wt ?? '');
-  const [scannerOpen, setScannerOpen] = useState(false);
-
-  const handleScan = (text) => {
-    const parsed = parseScannedCoil(text);
-    if (parsed.coilNo != null) setCoilNo(String(parsed.coilNo));
-    if (parsed.grade != null) setGrade(String(parsed.grade));
-    if (parsed.coilSize != null) setCoilSize(String(parsed.coilSize));
-    if (parsed.coilWt != null) setCoilWt(String(parsed.coilWt));
-    setScannerOpen(false);
-  };
 
   // Calls the external coil API for whatever's typed in Coil No. The API is keyed by Division +
   // Coil No (not Coil No alone), so this reuses the row's own Division - the same field the
@@ -405,42 +381,106 @@ function CoilInfoDialog({ row, onClose }) {
     onClose();
   };
 
+  const canLookup = !!coilNo.trim() && !!row.division && !lookup.isPending;
+  const summary = [
+    { label: 'Order No', value: row.source_order_no || row.order_no },
+    { label: 'Planned Qty', value: `${Number(row.quantity || 0).toLocaleString('en-IN')} kg` },
+    { label: 'Item', value: row.item_code },
+  ];
+
   return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Coil Info</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {row.source_order_no || row.order_no} · {row.item_code} · Qty {row.quantity}
-        </Typography>
+    <Dialog open onClose={onClose} fullWidth PaperProps={{ sx: { maxWidth: 580, borderRadius: '18px' } }}>
+      <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, pt: 2.5, pb: 2 }}>
+        <Box
+          sx={(t) => ({
+            width: 68,
+            height: 68,
+            flexShrink: 0,
+            borderRadius: '18px',
+            display: 'grid',
+            placeItems: 'center',
+            color: 'primary.main',
+            bgcolor: alpha(t.palette.primary.main, 0.12),
+            boxShadow: `0 4px 16px ${alpha(t.palette.primary.main, 0.14)}`,
+          })}
+        >
+          <CoilIcon sx={{ fontSize: 46 }} />
+        </Box>
+        <Box sx={{ minWidth: 0, flex: 1, borderLeft: 1, borderColor: 'divider', pl: 2 }}>
+          <Typography variant="h5" component="h2">
+            Coil Info
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            Enter the coil used for this order
+          </Typography>
+        </Box>
+        <IconButton onClick={onClose} disabled={mutation.isPending} aria-label="Close" sx={{ alignSelf: 'flex-start', mr: -1, mt: -0.5 }}>
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent sx={{ px: 3, pb: 3 }}>
+        <Box
+          sx={(t) => ({
+            mb: 2.5,
+            py: 1.75,
+            borderRadius: '10px',
+            borderLeft: `4px solid ${t.palette.primary.main}`,
+            bgcolor: alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.14 : 0.09),
+            display: 'grid',
+            // Narrow screens: the item code gets its own row instead of being squeezed.
+            gridTemplateColumns: { xs: '1fr 1fr', sm: 'auto auto minmax(0, 1fr)' },
+            rowGap: 1.5,
+          })}
+        >
+          {summary.map(({ label, value }, i) => (
+            <Box
+              key={label}
+              sx={(t) => ({
+                minWidth: 0,
+                px: 2.5,
+                borderLeft: i ? `1px solid ${alpha(t.palette.primary.main, 0.25)}` : 0,
+                ...(i === 2 && { [t.breakpoints.down('sm')]: { gridColumn: '1 / -1', borderLeft: 0 } }),
+              })}
+            >
+              <Typography variant="body2" color="text.secondary">
+                {label}
+              </Typography>
+              <Typography fontSize={18} fontWeight={700} lineHeight={1.35} sx={{ overflowWrap: 'anywhere' }}>
+                {value || '—'}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+
         <Stack spacing={2}>
-          <TextField
+          <BoxedField
             label="Coil No"
-            fullWidth
-            size="small"
+            placeholder="Enter Coil No"
             value={coilNo}
             onChange={(e) => setCoilNo(e.target.value)}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  <Tooltip title="Scan QR code">
-                    <IconButton size="small" onClick={() => setScannerOpen(true)}>
-                      <QrCodeScannerIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </InputAdornment>
-              ),
-            }}
+            end={
+              <Stack direction="row" alignItems="center" spacing={1.25} sx={{ pr: 1, flexShrink: 0 }}>
+                <IconButton
+                  onClick={handleGetInfo}
+                  disabled={!canLookup}
+                  aria-label="Search coil"
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' }, bgcolor: 'action.hover', '&.Mui-disabled': { bgcolor: 'action.hover' } }}
+                >
+                  <SearchIcon />
+                </IconButton>
+                <Button
+                  variant="outlined"
+                  startIcon={lookup.isPending ? <CircularProgress size={16} color="inherit" /> : <SearchIcon />}
+                  onClick={handleGetInfo}
+                  disabled={!canLookup}
+                  sx={(t) => ({ height: 42, borderRadius: '21px', whiteSpace: 'nowrap', bgcolor: alpha(t.palette.primary.main, 0.08) })}
+                >
+                  Get Coil Info
+                </Button>
+              </Stack>
+            }
           />
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={lookup.isPending ? <CircularProgress size={14} /> : <SearchIcon fontSize="small" />}
-            onClick={handleGetInfo}
-            disabled={!coilNo.trim() || !row.division || lookup.isPending}
-            sx={{ alignSelf: 'flex-start' }}
-          >
-            Get Coil Info
-          </Button>
           {!row.division && (
             <Alert severity="warning" sx={{ py: 0 }}>
               This row has no Division set, so coil info can't be looked up automatically - enter details manually.
@@ -451,17 +491,50 @@ function CoilInfoDialog({ row, onClose }) {
               {lookup.error.response?.data?.message || 'Could not fetch coil info - enter details manually.'}
             </Alert>
           )}
-          <TextField label="Grade" fullWidth size="small" value={grade} onChange={(e) => setGrade(e.target.value)} />
-          <TextField label="Coil Size" fullWidth size="small" value={coilSize} onChange={(e) => setCoilSize(e.target.value)} />
-          <TextField
-            label="Coil Wt"
-            type="number"
-            fullWidth
-            size="small"
-            value={coilWt}
-            onChange={(e) => setCoilWt(e.target.value)}
-            inputProps={{ min: 0, step: '0.01' }}
-          />
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2 }}>
+            {/* Known grades are offered as a list, but a new one can still be typed. */}
+            <Autocomplete
+              freeSolo
+              forcePopupIcon={grades.length > 0}
+              disableClearable
+              popupIcon={<KeyboardArrowDownIcon />}
+              options={grades}
+              inputValue={grade}
+              onInputChange={(_, value) => setGrade(value)}
+              renderInput={(params) => (
+                <BoxedField
+                  ref={params.InputProps.ref}
+                  id={params.id}
+                  label="Grade"
+                  placeholder={grades.length > 0 ? 'Select Grade' : 'Enter Grade'}
+                  inputProps={params.inputProps}
+                  end={
+                    <Box sx={{ width: grades.length > 0 ? 44 : 0, flexShrink: 0, '& .MuiAutocomplete-endAdornment': { right: 10 } }}>
+                      {params.InputProps.endAdornment}
+                    </Box>
+                  }
+                />
+              )}
+            />
+            <BoxedField
+              label="Coil Wt"
+              placeholder="Enter Weight"
+              type="number"
+              value={coilWt}
+              onChange={(e) => setCoilWt(e.target.value)}
+              inputProps={{ min: 0, step: '0.01' }}
+              end={
+                <Box sx={{ width: 56, flexShrink: 0, display: 'grid', placeItems: 'center', bgcolor: 'action.hover', fontWeight: 500 }}>kg</Box>
+              }
+            />
+            <BoxedField
+              label="Coil Size"
+              placeholder="Enter Coil Size"
+              value={coilSize}
+              onChange={(e) => setCoilSize(e.target.value)}
+              sx={{ gridColumn: '1 / -1' }}
+            />
+          </Box>
         </Stack>
         {mutation.isError && (
           <Alert severity="error" sx={{ mt: 2 }}>
@@ -469,15 +542,22 @@ function CoilInfoDialog({ row, onClose }) {
           </Alert>
         )}
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>
+
+      <DialogActions sx={{ px: 3, py: 2, borderTop: 1, borderColor: 'divider' }}>
+        <Button color="inherit" onClick={onClose} disabled={mutation.isPending} size="large" sx={{ px: 2.5 }}>
           Cancel
         </Button>
-        <Button variant="contained" onClick={save} disabled={mutation.isPending}>
+        <Button
+          variant="contained"
+          startIcon={mutation.isPending ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
+          onClick={save}
+          disabled={mutation.isPending}
+          size="large"
+          sx={{ px: 3.5, borderRadius: '12px' }}
+        >
           {mutation.isPending ? 'Saving...' : 'Save'}
         </Button>
       </DialogActions>
-      <QrScannerDialog open={scannerOpen} onClose={() => setScannerOpen(false)} onScan={handleScan} />
     </Dialog>
   );
 }

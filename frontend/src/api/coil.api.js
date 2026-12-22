@@ -3,6 +3,7 @@ import axiosClient from './axiosClient';
 export const getCoilOptions = () => axiosClient.get('/coils/options').then((r) => r.data.data);
 export const getCoilReport = (params) => axiosClient.get('/coils/report', { params }).then((r) => r.data.data);
 export const getCoilTrace = (id) => axiosClient.get(`/coils/${id}/trace`).then((r) => r.data.data);
+export const setCoilLocation = (id, locationId) => axiosClient.patch(`/coils/${id}/location`, { locationId }).then((r) => r.data.data);
 export const addCoilStock = (id, body) => axiosClient.post(`/coils/${id}/additional-stock`, body).then((r) => r.data.data);
 
 /** Downloads the coil report as Excel (xlsx) or PDF - built server-side from the same data as the screen. */

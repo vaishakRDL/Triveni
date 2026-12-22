@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/machinePlanning.api';
 import * as machineApi from '../api/machine.api';
-import { lookupCoilInfo } from '../api/coilLookup.api';
+import { listCoilGrades, lookupCoilInfo } from '../api/coilLookup.api';
 
 export function useMachines() {
   return useQuery({ queryKey: ['machines'], queryFn: () => machineApi.listMachines({ pageSize: 200 }) });
@@ -89,6 +89,11 @@ export function useUpdateCoilInfo() {
     mutationFn: ({ id, coilInfo }) => api.updateCoilInfo(id, coilInfo),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['by-machine'] }),
   });
+}
+
+/** Suggestions for the Grade field. Optional - without them the field is still free text. */
+export function useCoilGrades() {
+  return useQuery({ queryKey: ['coil-grades'], queryFn: listCoilGrades, staleTime: 5 * 60 * 1000, retry: false });
 }
 
 /** Looks up coil details from the external coil API by coil number. This is a lookup, not a

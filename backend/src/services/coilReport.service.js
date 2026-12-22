@@ -2,6 +2,7 @@ const dayjs = require('dayjs');
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
 const coilRepository = require('../repositories/coil.repository');
+const warehouseRepository = require('../repositories/warehouse.repository');
 const reportRepository = require('../repositories/report.repository');
 const shiftRepository = require('../repositories/shift.repository');
 const ApiError = require('../utils/ApiError');
@@ -42,6 +43,10 @@ function statusOf(c) {
   return 'In Use';
 }
 
+/** "FG · Rack A1": warehouse code, then the location's name (or its code when it has no name). */
+const locationLabel = (warehouseCode, locationCode, locationName) =>
+  locationCode ? [warehouseCode, locationName || locationCode].filter(Boolean).join(' · ') : null;
+
 function shapeCoil(c) {
   const opening = round2(c.opening_weight);
   const additional = round2(c.additional_weight);
@@ -54,6 +59,8 @@ function shapeCoil(c) {
     coilSize: c.coil_size,
     division: c.division,
     receivedAt: c.received_at,
+    locationId: c.location_id ?? null,
+    location: locationLabel(c.warehouse_code, c.location_code, c.location_name),
     lastActivityAt: c.last_activity_at,
     openingWeight: opening,
     additionalWeight: additional,
@@ -69,13 +76,15 @@ function shapeCoil(c) {
 }
 
 async function getOptions() {
-  const [grades, machines, shifts] = await Promise.all([
+  const [grades, machines, shifts, locations] = await Promise.all([
     coilRepository.findGrades(),
     reportRepository.findMachines(),
     shiftRepository.findAll({ activeOnly: true }),
+    warehouseRepository.findAllLocations({ activeOnly: true }),
   ]);
   return {
     grades,
+    locations: locations.map((l) => ({ id: l.id, label: locationLabel(l.warehouse_code, l.location_code, l.location_name) })),
     machines: machines.map((m) => ({ id: m.id, machineCode: m.machine_code, machineName: m.machine_name })),
     shifts: shifts.map((s) => ({ id: s.id, shiftName: s.shift_name })),
   };
@@ -186,6 +195,7 @@ const COLS = [
   { header: 'Utilization %', key: 'utilizationPct', width: 12, pct: true },
   { header: 'Orders', key: 'orderCount', width: 8 },
   { header: 'Status', key: 'status', width: 14, text: true },
+  { header: 'Location', key: 'location', width: 18, text: true },
 ];
 const fmt = (v, d = 0) => (v == null ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: d }));
 const filterText = (f) =>
